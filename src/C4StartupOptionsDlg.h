@@ -177,6 +177,7 @@ private:
 	private:
 		int32_t iKeyID;
 		C4KeyCode key;
+		bool fGamepad;
 
 	protected:
 		virtual void DrawElement(C4FacetEx &cgo) override;
@@ -184,6 +185,7 @@ private:
 
 	public:
 		KeySelButton(int32_t iKeyID, const C4Rect &rcBounds, char cHotkey);
+		void SetGamepad(bool gamepad) { fGamepad = gamepad; }
 		void SetKey(C4KeyCode keyTo) { key = keyTo; }
 	};
 

@@ -337,10 +337,9 @@ void C4ConfigGamepad::Reset(int slot)
 	std::ranges::fill(AxisCalibrated, false);
 #ifdef USE_SDL_FOR_GAMEPAD
 	StandardLayout = true;
-	AlternateButton[4] = KEY_Gamepad(slot, KEY_JOY_Axis(SDL_CONTROLLER_AXIS_LEFTY, false));
 	const uint8_t defaults[C4MaxKey] = {
 		KEY_JOY_Button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER), KEY_JOY_Button(SDL_CONTROLLER_BUTTON_Y), KEY_JOY_Button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER),
-		KEY_JOY_Button(SDL_CONTROLLER_BUTTON_B), KEY_JOY_Button(SDL_CONTROLLER_BUTTON_A), KEY_JOY_Button(SDL_CONTROLLER_BUTTON_X),
+		KEY_JOY_Button(SDL_CONTROLLER_BUTTON_A), KEY_JOY_Axis(SDL_CONTROLLER_AXIS_LEFTY, false), KEY_JOY_Button(SDL_CONTROLLER_BUTTON_B),
 		KEY_JOY_Axis(0, false), KEY_JOY_Axis(1, true), KEY_JOY_Axis(0, true),
 		KEY_JOY_Button(SDL_CONTROLLER_BUTTON_START), KEY_JOY_Axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, true), KEY_JOY_Axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, true)
 	};
@@ -979,7 +978,8 @@ void C4Config::ExpandEnvironmentVariables(char *strPath, int iMaxLen)
 #else // __linux__ or __APPLE___
 	StdStrBuf home(getenv("HOME"), false);
 	char *rest;
-	if (home && (rest = const_cast<char *>(SSearch(strPath, "$HOME"))) && (SLen(strPath) - 5 + home.getLength() <= iMaxLen))
+	if (home && (rest = const_cast<char *>(SSearch(strPath, "$HOME"))) && iMaxLen >= 0 &&
+		SLen(strPath) - SLen("$HOME") + static_cast<size_t>(home.getLength()) <= static_cast<size_t>(iMaxLen))
 	{
 		// String replace... there might be a more elegant way to do this.
 		memmove(rest + home.getLength() - SLen("$HOME"), rest, SLen(rest) + 1);

@@ -236,7 +236,12 @@ void C4StartupOptionsDlg::KeySelButton::DrawElement(C4FacetEx &cgo)
 			ModulateClr(dwModClr, dwOldBlitModClr);
 		lpDDraw->ActivateBlitModulation(dwModClr);
 	}
-	Game.GraphicsResource.fctCommand.Draw(cgoDraw, true, iKeyID, 0);
+	const int buttonIcon = fGamepad && key != KEY_Undefined && Application.pGamePadControl &&
+		Application.pGamePadControl->UsesStandardLayout(Key_GetGamepad(key)) ? GamepadKeyIconIndex(key) : -1;
+	if (buttonIcon >= 0)
+		Game.GraphicsResource.fctXinputButtons.Draw(cgoDraw, true, buttonIcon % 4, buttonIcon / 4);
+	else
+		Game.GraphicsResource.fctCommand.Draw(cgoDraw, true, iKeyID, 0);
 	if (!fDoHightlight)
 	{
 		if (fHadBlitMod)
@@ -256,7 +261,7 @@ void C4StartupOptionsDlg::KeySelButton::DrawElement(C4FacetEx &cgo)
 }
 
 C4StartupOptionsDlg::KeySelButton::KeySelButton(int32_t iKeyID, const C4Rect &rcBounds, char cHotkey)
-	: C4GUI::IconButton(C4GUI::Ico_None, rcBounds, cHotkey), iKeyID(iKeyID), key(KEY_Undefined) {}
+	: C4GUI::IconButton(C4GUI::Ico_None, rcBounds, cHotkey), iKeyID(iKeyID), key(KEY_Undefined), fGamepad(false) {}
 
 // C4StartupOptionsDlg::ControlConfigArea
 
@@ -349,6 +354,7 @@ C4StartupOptionsDlg::ControlConfigArea::ControlConfigArea(const C4Rect &rcArea, 
 			caCtrlKeysLine.ExpandLeft(iKeyWdt - iKeyUseWdt);
 			if ((iKeyNum = iKeyPosis[iY][iX]) < 0) continue;
 			KeySelButton *pKeyBtn = new C4GUI::CallbackButton<C4StartupOptionsDlg::ControlConfigArea, KeySelButton>(iKeyNum, rcKey, 0 /* no hotkey :( */, &C4StartupOptionsDlg::ControlConfigArea::OnCtrlKeyBtn, this);
+			pKeyBtn->SetGamepad(fGamepad);
 			AddElement(KeyControlBtns[iKeyNum] = pKeyBtn);
 			pKeyBtn->SetToolTip(LoadKeyDescResStr(iKeyNum));
 		}

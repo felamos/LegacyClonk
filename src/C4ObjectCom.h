@@ -24,11 +24,13 @@
 
 void DrawCommandKey(C4Facet &cgo, int32_t iCom,
 	bool fPressed = false,
-	const char *szText = nullptr);
+	const char *szText = nullptr,
+	int32_t iPlayer = NO_OWNER);
 
 void DrawControlKey(C4Facet &cgo, int32_t iControl,
 	bool fPressed = false,
-	const char *szText = nullptr);
+	const char *szText = nullptr,
+	int32_t iGamepad = -1);
 
 int32_t Control2Com(int32_t iControl, bool fUp);
 int32_t Com2Control(int32_t iCom);

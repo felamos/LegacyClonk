@@ -874,7 +874,7 @@ void C4Viewport::DrawOverlay(C4FacetEx &cgo)
 			{
 				int32_t iSymbolSize = C4SymbolSize * 2 / 3;
 				C4Facet ccgo; ccgo.Set(cgo.Surface, cgo.X + cgo.Wdt - iSymbolSize, cgo.Y + C4SymbolSize + 2 * C4SymbolBorder, iSymbolSize, iSymbolSize); ccgo.Y += iSymbolSize;
-				DrawCommandKey(ccgo, COM_PlayerMenu, false, PlrControlKeyName(Player, Com2Control(COM_PlayerMenu), true).c_str());
+				DrawCommandKey(ccgo, COM_PlayerMenu, false, PlrControlKeyName(Player, Com2Control(COM_PlayerMenu), true).c_str(), Player);
 			}
 		}
 	}
@@ -1436,7 +1436,9 @@ void C4Viewport::DrawPlayerControls(C4FacetEx &cgo)
 			C4Facet ccgo;
 			ccgo.Set(cgo.Surface, tx + scwdt * (iCtrl % 3), ty + schgt * (iCtrl / 3), scwdt, schgt);
 			DrawControlKey(ccgo, iCtrl, (iLastCtrl == iCtrl) ? 1 : 0,
-				showtext ? PlrControlKeyName(Player, iCtrl, true).c_str() : nullptr);
+				showtext ? PlrControlKeyName(Player, iCtrl, true).c_str() : nullptr,
+				Inside<int32_t>(Game.Players.Get(Player)->Control, C4P_Control_GamePad1, C4P_Control_GamePad4) ?
+					Game.Players.Get(Player)->Control - C4P_Control_GamePad1 : -1);
 		}
 }
 
@@ -1519,7 +1521,7 @@ void C4Viewport::DrawMouseButtons(C4FacetEx &cgo)
 	if (SetRegions) { rgn.Default(); rgn.Set(ccgo, LoadResStr(C4ResStrTableKey::IDS_CON_HELP)); rgn.Com = COM_Help; SetRegions->Add(rgn); }
 	// Player menu
 	ccgo.Y += iSymbolSize;
-	DrawCommandKey(ccgo, COM_PlayerMenu, false, PlrControlKeyName(Player, Com2Control(COM_PlayerMenu), true).c_str());
+	DrawCommandKey(ccgo, COM_PlayerMenu, false, PlrControlKeyName(Player, Com2Control(COM_PlayerMenu), true).c_str(), Player);
 	if (SetRegions) { rgn.Default(); rgn.Set(ccgo, LoadResStr(C4ResStrTableKey::IDS_CON_PLAYERMENU)); rgn.Com = COM_PlayerMenu; SetRegions->Add(rgn); }
 	// Chat
 	if (C4ChatDlg::IsChatActive())

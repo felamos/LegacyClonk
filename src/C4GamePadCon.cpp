@@ -21,6 +21,31 @@
 #include <C4ObjectCom.h>
 #include <C4Log.h>
 #include <C4Game.h>
+#include <C4KeyboardInput.h>
+
+int GamepadKeyIconIndex(C4KeyCode key)
+{
+	if (!Key_IsGamepad(key)) return -1;
+	if (Key_IsGamepadButton(key))
+	{
+		// The icon sheet follows the XInput layout while SDL uses its
+		// standardized SDL_CONTROLLER_BUTTON_* ordering.
+		static constexpr int buttonIcons[] = {12, 13, 14, 15, 5, 10, 4, 6, 7, 8, 9};
+		const unsigned button = Key_GetGamepadButtonIndex(key);
+		return button < std::size(buttonIcons) ? buttonIcons[button] : -1;
+	}
+	if (Key_IsGamepadAxis(key))
+	{
+		const unsigned axis = Key_GetGamepadAxisIndex(key);
+		if (axis >= 6) return -1;
+		const bool high = Key_IsGamepadAxisHigh(key);
+		// The sheet uses the legacy XInput direction ordering for sticks,
+		// and places the active trigger icons in the high slots.
+		if (axis >= 4) return 16 + axis * 2 + (high ? 1 : 0);
+		return 16 + axis * 2 + (high ? 0 : 1);
+	}
+	return -1;
+}
 
 #ifdef _WIN32
 #include "C4Windows.h"
@@ -434,11 +459,34 @@ void C4GamePadControl::SetKey(SDL_JoystickID id, uint8_t key, bool down, unsigne
 void C4GamePadControl::Axis(SDL_JoystickID id, uint8_t axis, int value)
 {
 	if (axis >= 16) return;
-	constexpr int deadZone = 13337;
-	// Release the old direction before pressing the opposite direction.
-	if (value >= -deadZone) SetKey(id, KEY_JOY_Axis(axis, false), false);
-	if (value <= deadZone) SetKey(id, KEY_JOY_Axis(axis, true), false);
-	if (value < -deadZone || value > deadZone) SetKey(id, KEY_JOY_Axis(axis, value > 0), true);
+	constexpr int pressThreshold = 13337;
+	constexpr int releaseThreshold = 10000;
+	auto device = devices.find(id);
+	if (device == devices.end()) return;
+	auto isAnalogDirectionHeld = [&](uint8_t key)
+	{
+		auto held = device->second.held.find(key);
+		return held != device->second.held.end() && (held->second & 1);
+	};
+	const uint8_t negative = KEY_JOY_Axis(axis, false);
+	const uint8_t positive = KEY_JOY_Axis(axis, true);
+	const bool negativeHeld = isAnalogDirectionHeld(negative);
+	const bool positiveHeld = isAnalogDirectionHeld(positive);
+	// Keep the current direction until it returns inside the smaller release
+	// zone. A new direction must cross the larger press threshold, avoiding
+	// flicker when an analog stick rests near the edge of the dead zone.
+	if (negativeHeld && value > -releaseThreshold) SetKey(id, negative, false);
+	if (positiveHeld && value < releaseThreshold) SetKey(id, positive, false);
+	if (!negativeHeld && value <= -pressThreshold)
+	{
+		SetKey(id, positive, false);
+		SetKey(id, negative, true);
+	}
+	else if (!positiveHeld && value >= pressThreshold)
+	{
+		SetKey(id, negative, false);
+		SetKey(id, positive, true);
+	}
 }
 
 void C4GamePadControl::FeedEvent(const SDL_Event &event)
@@ -526,6 +574,41 @@ void C4GamePadControl::FeedEvent(const SDL_Event &event)
 			pulse(axis + 1, event.jball.yrel);
 		}
 		break;
+	}
+}
+
+const char *C4GamePadControl::GetButtonGlyph(int slot, C4KeyCode key) const
+{
+	if (!UsesStandardLayout(slot)) return nullptr;
+	bool playstation = false;
+	for (const auto &[id, device] : devices)
+		if (device.slot == slot && device.controller)
+		{
+			const auto type = SDL_GameControllerGetType(device.controller.get());
+			playstation = type == SDL_CONTROLLER_TYPE_PS3 || type == SDL_CONTROLLER_TYPE_PS4 || type == SDL_CONTROLLER_TYPE_PS5;
+			break;
+		}
+	if (Key_IsGamepadAxis(key))
+	{
+		switch (Key_GetGamepadAxisIndex(key))
+		{
+		case SDL_CONTROLLER_AXIS_TRIGGERLEFT: return playstation ? "L2" : "LT";
+		case SDL_CONTROLLER_AXIS_TRIGGERRIGHT: return playstation ? "R2" : "RT";
+		default: return nullptr;
+		}
+	}
+	if (!Key_IsGamepadButton(key)) return nullptr;
+	switch (Key_GetGamepadButtonIndex(key))
+	{
+	case SDL_CONTROLLER_BUTTON_A: return playstation ? "×" : "A";
+	case SDL_CONTROLLER_BUTTON_B: return playstation ? "○" : "B";
+	case SDL_CONTROLLER_BUTTON_X: return playstation ? "□" : "X";
+	case SDL_CONTROLLER_BUTTON_Y: return playstation ? "△" : "Y";
+	case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: return playstation ? "L1" : "LB";
+	case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: return playstation ? "R1" : "RB";
+	case SDL_CONTROLLER_BUTTON_BACK: return playstation ? "SH" : "BACK";
+	case SDL_CONTROLLER_BUTTON_START: return playstation ? "OPT" : "MENU";
+	default: return nullptr;
 	}
 }
 

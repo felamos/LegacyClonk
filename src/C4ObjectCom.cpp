@@ -23,6 +23,9 @@
 #include <C4Command.h>
 #include <C4Random.h>
 #include <C4Game.h>
+#include <C4Application.h>
+#include <C4GamePadCon.h>
+#include <SDL_gamecontroller.h>
 #include <C4Wrappers.h>
 #include <C4ObjectMenu.h>
 #include <C4Player.h>
@@ -928,8 +931,23 @@ bool ComDirLike(int32_t iComDir, int32_t iSample)
 	return false;
 }
 
-void DrawCommandKey(C4Facet &cgo, int32_t iCom, bool fPressed, const char *szText)
+void DrawCommandKey(C4Facet &cgo, int32_t iCom, bool fPressed, const char *szText, int32_t iPlayer)
 {
+	int32_t iGamepad = -1;
+	if (auto *player = Game.Players.Get(iPlayer); player &&
+		Inside<int32_t>(player->Control, C4P_Control_GamePad1, C4P_Control_GamePad4))
+		iGamepad = player->Control - C4P_Control_GamePad1;
+	int control = Com2Control(iCom);
+	if (iGamepad >= 0)
+	{
+		const C4KeyCode key = Config.Gamepads[iGamepad].Button[control];
+		const int button = GamepadKeyIconIndex(key);
+		if (button >= 0)
+		{
+			Game.GraphicsResource.fctXinputButtons.Draw(cgo, true, button % 4, button / 4);
+			return;
+		}
+	}
 	// Draw key
 	Game.GraphicsResource.fctKey.Draw(cgo, false, fPressed);
 	// Draw control symbol
@@ -944,7 +962,7 @@ void DrawCommandKey(C4Facet &cgo, int32_t iCom, bool fPressed, const char *szTex
 		Application.DDraw->TextOut(szText, rFont, 1.0, cgo.Surface, cgo.X + cgo.Wdt / 2, cgo.Y + cgo.Hgt - rFont.GetLineHeight() - 2, CStdDDraw::DEFAULT_MESSAGE_COLOR, ACenter);
 }
 
-void DrawControlKey(C4Facet &cgo, int32_t iControl, bool fPressed, const char *szText)
+void DrawControlKey(C4Facet &cgo, int32_t iControl, bool fPressed, const char *szText, int32_t iGamepad)
 {
 	// Draw key
 	Game.GraphicsResource.fctKey.Draw(cgo, false, fPressed);
@@ -952,7 +970,16 @@ void DrawControlKey(C4Facet &cgo, int32_t iControl, bool fPressed, const char *s
 	Game.GraphicsResource.fctCommand.Draw(cgo, true, iControl);
 	// Use smaller font on smaller buttons
 	CStdFont &rFont = (cgo.Hgt <= C4MN_SymbolSize) ? Game.GraphicsResource.FontRegular : Game.GraphicsResource.FontTiny;
-	// Draw text
+	if (iGamepad >= 0 && iGamepad < C4ConfigMaxGamepads && Application.pGamePadControl)
+	{
+		const int button = GamepadKeyIconIndex(Config.Gamepads[iGamepad].Button[iControl]);
+		if (button >= 0 && button < 16)
+		{
+			Game.GraphicsResource.fctXinputButtons.Draw(cgo, true, button % 4, button / 4);
+			return;
+		}
+	}
+	// Draw text for keyboard and custom gamepad bindings.
 	if (szText)
 		Application.DDraw->TextOut(szText, rFont, 1.0, cgo.Surface, cgo.X + cgo.Wdt / 2, cgo.Y + cgo.Hgt - rFont.GetLineHeight() - 2, CStdDDraw::DEFAULT_MESSAGE_COLOR, ACenter);
 }

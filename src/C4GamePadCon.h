@@ -100,6 +100,7 @@ public:
 	void FeedEvent(const SDL_Event &event);
 	const char *GetDeviceName(int slot) const;
 	bool UsesStandardLayout(int slot) const;
+	const char *GetButtonGlyph(int slot, C4KeyCode key) const;
 	bool OtherBindingHeld(C4KeyCode key, int action) const;
 	const char *GetButtonName(C4KeyCode key) const;
 	void CaptureDevice(std::function<void(SDL_JoystickID)> callback);
@@ -138,6 +139,10 @@ public:
 	int GetGamePadCount();
 	void Execute();
 };
+
+// Return the XInputButtons sprite index corresponding to a standard SDL
+// game-controller binding, or -1 when the key has no standard icon.
+int GamepadKeyIconIndex(C4KeyCode key);
 
 class C4GamePadOpener
 {
