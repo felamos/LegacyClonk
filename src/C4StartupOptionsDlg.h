@@ -158,14 +158,14 @@ private:
 	private:
 		class C4KeyBinding *pKeyListener;
 		C4KeyCode key;
-		bool fGamepad;
+		bool fGamepad, alternate;
 		int32_t iCtrlSet;
 
 	protected:
 		bool KeyDown(C4KeyCodeEx key);
 
 	public:
-		KeySelDialog(int32_t iKeyID, int32_t iCtrlSet, bool fGamepad);
+		KeySelDialog(int32_t iKeyID, int32_t iCtrlSet, bool fGamepad, bool alternate);
 		virtual ~KeySelDialog();
 
 		C4KeyCode GetKeyCode() { return key; }
@@ -205,6 +205,8 @@ private:
 		virtual ~ControlConfigArea();
 
 	protected:
+		C4GUI::CheckBox *alternateBindings = nullptr;
+		void OnAlternateBindings(C4GUI::Element *) { UpdateCtrlSet(); }
 		void UpdateCtrlSet();
 #ifdef USE_SDL_FOR_GAMEPAD
 		C4GUI::Label *deviceLabel = nullptr;

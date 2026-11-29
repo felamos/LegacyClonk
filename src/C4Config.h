@@ -268,7 +268,7 @@ const int C4ConfigMaxGamepads = 4;
 class C4ConfigGamepad
 {
 public:
-	int32_t Button[C4MaxKey];
+	int32_t Button[C4MaxKey], AlternateButton[C4MaxKey];
 	uint32_t AxisMin[6], AxisMax[6];
 	bool AxisCalibrated[6];
 #ifdef USE_SDL_FOR_GAMEPAD

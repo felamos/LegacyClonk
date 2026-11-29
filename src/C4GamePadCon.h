@@ -100,6 +100,7 @@ public:
 	void FeedEvent(const SDL_Event &event);
 	const char *GetDeviceName(int slot) const;
 	bool UsesStandardLayout(int slot) const;
+	bool OtherBindingHeld(C4KeyCode key, int action) const;
 	const char *GetButtonName(C4KeyCode key) const;
 	void CaptureDevice(std::function<void(SDL_JoystickID)> callback);
 	void AssignDevice(SDL_JoystickID id, int slot);

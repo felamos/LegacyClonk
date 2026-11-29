@@ -315,16 +315,29 @@ void C4ConfigGamepad::CompileFunc(StdCompiler *pComp, int slot)
 	// mode until the user explicitly restores this slot's default layout.
 	if (pComp->isCompiler() && std::ranges::all_of(Button, [](int key) { return key == -1; }))
 		Reset(slot);
+	const int up = KEY_Gamepad(slot, KEY_JOY_Axis(SDL_CONTROLLER_AXIS_LEFTY, false));
+	const bool defaultUp = StandardLayout && Button[4] == static_cast<int>(KEY_Gamepad(slot, KEY_JOY_Button(SDL_CONTROLLER_BUTTON_A))) &&
+		std::ranges::find(Button, up) == std::end(Button);
 #endif
+	for (int i = 0; i < C4MaxKey; ++i)
+	{
+		int fallback = -1;
+#ifdef USE_SDL_FOR_GAMEPAD
+		if (i == 4 && defaultUp) fallback = up;
+#endif
+		pComp->Value(mkNamingAdapt(AlternateButton[i], std::format("AlternateButton{}", i + 1).c_str(), fallback));
+	}
 }
 
 void C4ConfigGamepad::Reset(int slot)
 {
+	std::ranges::fill(AlternateButton, -1);
 	std::ranges::fill(AxisMin, 0);
 	std::ranges::fill(AxisMax, 0);
 	std::ranges::fill(AxisCalibrated, false);
 #ifdef USE_SDL_FOR_GAMEPAD
 	StandardLayout = true;
+	AlternateButton[4] = KEY_Gamepad(slot, KEY_JOY_Axis(SDL_CONTROLLER_AXIS_LEFTY, false));
 	const uint8_t defaults[C4MaxKey] = {
 		KEY_JOY_Button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER), KEY_JOY_Button(SDL_CONTROLLER_BUTTON_Y), KEY_JOY_Button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER),
 		KEY_JOY_Button(SDL_CONTROLLER_BUTTON_B), KEY_JOY_Button(SDL_CONTROLLER_BUTTON_A), KEY_JOY_Button(SDL_CONTROLLER_BUTTON_X),

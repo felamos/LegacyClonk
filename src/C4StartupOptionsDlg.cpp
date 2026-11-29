@@ -171,11 +171,12 @@ const char *LoadKeyDescResStr(const int32_t iKeyID)
 	return LoadResStr(KeyIDStringIDs[iKeyID]);
 }
 
-C4StartupOptionsDlg::KeySelDialog::KeySelDialog(int32_t iKeyID, int32_t iCtrlSet, bool fGamepad)
-	: C4GUI::MessageDialog(LoadResStrChoice(!fGamepad, C4ResStrTableKey::IDS_MSG_PRESSKEY, C4ResStrTableKey::IDS_MSG_PRESSBTN,
-		LoadKeyDescResStr(iKeyID), iCtrlSet + 1).c_str(), LoadResStr(C4ResStrTableKey::IDS_MSG_DEFINEKEY),
+C4StartupOptionsDlg::KeySelDialog::KeySelDialog(int32_t iKeyID, int32_t iCtrlSet, bool fGamepad, bool alternate)
+	: C4GUI::MessageDialog((alternate ? LoadResStr(C4ResStrTableKey::IDS_MSG_PRESSALT, LoadKeyDescResStr(iKeyID), iCtrlSet + 1)
+		: LoadResStrChoice(!fGamepad, C4ResStrTableKey::IDS_MSG_PRESSKEY, C4ResStrTableKey::IDS_MSG_PRESSBTN,
+			LoadKeyDescResStr(iKeyID), iCtrlSet + 1)).c_str(), LoadResStr(C4ResStrTableKey::IDS_MSG_DEFINEKEY),
 		C4GUI::MessageDialog::btnAbort, fGamepad ? C4GUI::Ico_Gamepad : C4GUI::Ico_Keyboard, C4GUI::MessageDialog::dsRegular),
-	key(KEY_Undefined), fGamepad(fGamepad), iCtrlSet(iCtrlSet)
+	key(KEY_Undefined), fGamepad(fGamepad), alternate(alternate), iCtrlSet(iCtrlSet)
 {
 	pKeyListener = new C4KeyBinding(C4KeyCodeEx(KEY_Any, KEYS_None), "DefineKey", KEYSCOPE_Gui, new C4GUI::DlgKeyCBPassKey<C4StartupOptionsDlg::KeySelDialog>(*this, &C4StartupOptionsDlg::KeySelDialog::KeyDown), C4CustomKey::PRIO_PlrControl);
 }
@@ -187,6 +188,12 @@ C4StartupOptionsDlg::KeySelDialog::~KeySelDialog()
 
 bool C4StartupOptionsDlg::KeySelDialog::KeyDown(C4KeyCodeEx key)
 {
+	if (alternate && (key.Key == K_DELETE || key.Key == K_BACK))
+	{
+		this->key = -1;
+		Close(true);
+		return true;
+	}
 	// check if key is valid for this set
 	// do not mix gamepad and keyboard keys
 	if (Key_IsGamepad(key.Key) != fGamepad) return false;
@@ -245,7 +252,7 @@ void C4StartupOptionsDlg::KeySelButton::DrawElement(C4FacetEx &cgo)
 	float fZoom;
 	CStdFont &rUseFont = C4Startup::Get()->Graphics.GetBlackFontByHeight(cgoDraw.Hgt / 2 + 5, &fZoom);
 	lpDDraw->TextOut(LoadKeyDescResStr(iKeyID), rUseFont, fZoom, cgo.Surface, cgo.TargetX + rcBounds.x + rcBounds.Wdt + 5, cgoDraw.Y - 3, fDoHightlight ? 0xffff0000 : C4StartupFontClr, ALeft, false);
-	lpDDraw->TextOut(C4KeyCodeEx::KeyCode2String(key, true, false).c_str(), rUseFont, fZoom, cgo.Surface, cgo.TargetX + rcBounds.x + rcBounds.Wdt + 5, cgoDraw.Y + cgoDraw.Hgt / 2, fDoHightlight ? 0xffff0000 : C4StartupFontClr, ALeft, false);
+	lpDDraw->TextOut(key == static_cast<C4KeyCode>(-1) ? "-" : C4KeyCodeEx::KeyCode2String(key, true, false).c_str(), rUseFont, fZoom, cgo.Surface, cgo.TargetX + rcBounds.x + rcBounds.Wdt + 5, cgoDraw.Y + cgoDraw.Hgt / 2, fDoHightlight ? 0xffff0000 : C4StartupFontClr, ALeft, false);
 }
 
 C4StartupOptionsDlg::KeySelButton::KeySelButton(int32_t iKeyID, const C4Rect &rcBounds, char cHotkey)
@@ -304,6 +311,13 @@ C4StartupOptionsDlg::ControlConfigArea::ControlConfigArea(const C4Rect &rcArea, 
 		AddElement(button);
 	}
 #endif
+	if (fGamepad)
+	{
+		alternateBindings = new C4GUI::CheckBox(caArea.GetFromTop(pUseFont->GetLineHeight()), LoadResStr(C4ResStrTableKey::IDS_CTL_EDITALT), false);
+		alternateBindings->SetFont(pUseFont, C4StartupFontClr, C4StartupFontClrDisabled);
+		alternateBindings->SetOnChecked(new C4GUI::CallbackHandler<ControlConfigArea>(this, &ControlConfigArea::OnAlternateBindings));
+		AddElement(alternateBindings);
+	}
 	C4GUI::ComponentAligner caKeyBottomBtns(caArea.GetFromBottom(C4GUI_ButtonHgt), 2, 0);
 	C4Facet &rfctKey = Game.GraphicsResource.fctKey;
 	int32_t iKeyAreaMaxWdt = caArea.GetWidth() - 2 * caArea.GetHMargin(), iKeyAreaMaxHgt = caArea.GetHeight() - 2 * caArea.GetVMargin();
@@ -430,7 +444,7 @@ void C4StartupOptionsDlg::ControlConfigArea::UpdateCtrlSet()
 	if (fGamepad)
 	{
 		for (i = 0; i < C4MaxKey; ++i)
-			KeyControlBtns[i]->SetKey(Config.Gamepads[iSelectedCtrlSet].Button[i]);
+			KeyControlBtns[i]->SetKey(alternateBindings->GetChecked() ? Config.Gamepads[iSelectedCtrlSet].AlternateButton[i] : Config.Gamepads[iSelectedCtrlSet].Button[i]);
 	}
 	else
 		for (i = 0; i < C4MaxKey; ++i)
@@ -453,7 +467,7 @@ void C4StartupOptionsDlg::ControlConfigArea::OnCtrlKeyBtn(C4GUI::Control *btn)
 	for (idKey = 0; idKey < C4MaxKey; ++idKey) if (KeyControlBtns[idKey] == btn) break;
 	if (idKey == C4MaxKey) return; // can't happen
 	// show key selection dialog for it
-	KeySelDialog *pDlg = new KeySelDialog(idKey, iSelectedCtrlSet, fGamepad);
+	KeySelDialog *pDlg = new KeySelDialog(idKey, iSelectedCtrlSet, fGamepad, fGamepad && alternateBindings->GetChecked());
 	pDlg->SetDelOnClose(false);
 	bool fSuccess = GetScreen()->ShowModalDlg(pDlg, false);
 	C4KeyCode key = pDlg->GetKeyCode();
@@ -463,7 +477,10 @@ void C4StartupOptionsDlg::ControlConfigArea::OnCtrlKeyBtn(C4GUI::Control *btn)
 	KeyControlBtns[idKey]->SetKey(key);
 	// and update config
 	if (fGamepad)
-		Config.Gamepads[iSelectedCtrlSet].Button[idKey] = key;
+		{
+		auto &pad = Config.Gamepads[iSelectedCtrlSet];
+		(alternateBindings->GetChecked() ? pad.AlternateButton : pad.Button)[idKey] = key;
+	}
 	else
 		Config.Controls.Keyboard[iSelectedCtrlSet][idKey] = key;
 }

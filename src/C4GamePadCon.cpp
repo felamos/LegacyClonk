@@ -529,6 +529,21 @@ void C4GamePadControl::FeedEvent(const SDL_Event &event)
 	}
 }
 
+bool C4GamePadControl::OtherBindingHeld(C4KeyCode key, int action) const
+{
+	if (!Key_IsGamepad(key)) return false;
+	const int slot = Key_GetGamepad(key);
+	if (slot >= C4ConfigMaxGamepads) return false;
+	const auto &pad = Config.Gamepads[slot];
+	const int pressed = static_cast<int>(key);
+	const int other = pressed == pad.Button[action] ? pad.AlternateButton[action] :
+	                  pressed == pad.AlternateButton[action] ? pad.Button[action] : -1;
+	if (other < 0 || other == pressed || Key_GetGamepad(other) != slot) return false;
+	for (const auto &[id, device] : devices)
+		if (device.slot == slot) return device.held.contains(Key_GetGamepadButton(other));
+	return false;
+}
+
 bool C4GamePadControl::UsesStandardLayout(int slot) const
 {
 	if (!Inside(slot, 0, C4ConfigMaxGamepads - 1) || !Config.Gamepads[slot].StandardLayout) return false;

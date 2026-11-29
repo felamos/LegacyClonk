@@ -17,6 +17,9 @@
 
 /* Main class to run the game */
 
+#ifdef USE_SDL_FOR_GAMEPAD
+#include "C4GamePadCon.h"
+#endif
 #include <C4Game.h>
 #include <C4Version.h>
 #include <C4Network2Reference.h>
@@ -3456,10 +3459,14 @@ bool C4Game::InitKeyboard()
 		C4ConfigGamepad &cfg = Config.Gamepads[iGamepad - C4P_Control_GamePad1];
 		for (iCtrl = 0; iCtrl < C4MaxKey; iCtrl++)
 		{
-			if (cfg.Button[iCtrl] == -1) continue;
+			C4CustomKey::CodeList codes;
+			if (cfg.Button[iCtrl] != -1) codes.emplace_back(cfg.Button[iCtrl]);
+			if (cfg.AlternateButton[iCtrl] != -1 && cfg.AlternateButton[iCtrl] != cfg.Button[iCtrl])
+				codes.emplace_back(cfg.AlternateButton[iCtrl]);
+			if (codes.empty()) continue;
 			plrCtrlName = std::format("Joy{}Btn{}", iGamepad - C4P_Control_GamePad1 + 1, iCtrl + 1);
 			KeyboardInput.RegisterKey(new C4CustomKey(
-				C4KeyCodeEx(cfg.Button[iCtrl]),
+				codes,
 				plrCtrlName.c_str(), KEYSCOPE_Control,
 				new C4KeyCBExPassKey<C4Game, C4KeySetCtrl>(*this, C4KeySetCtrl(iGamepad, iCtrl), &C4Game::LocalControlKey, &C4Game::LocalControlKeyUp),
 				C4CustomKey::PRIO_PlrControl));
@@ -3551,6 +3558,10 @@ bool C4Game::LocalControlKey(C4KeyCodeEx key, C4KeySetCtrl Ctrl)
 	C4Player *pPlr;
 	if ((pPlr = Players.GetLocalByKbdSet(Ctrl.iKeySet)))
 	{
+#ifdef USE_SDL_FOR_GAMEPAD
+		if (Ctrl.iKeySet >= C4P_Control_GamePad1 && Application.pGamePadControl &&
+			Application.pGamePadControl->OtherBindingHeld(key.Key, Ctrl.iCtrl)) return true;
+#endif
 		// Swallow a event generated from Keyrepeat for AutoStopControl
 		if (pPlr->ControlStyle)
 		{
@@ -3572,6 +3583,10 @@ bool C4Game::LocalControlKeyUp(C4KeyCodeEx key, C4KeySetCtrl Ctrl)
 	C4Player *pPlr;
 	if ((pPlr = Players.GetLocalByKbdSet(Ctrl.iKeySet)) && pPlr->ControlStyle)
 	{
+#ifdef USE_SDL_FOR_GAMEPAD
+		if (Ctrl.iKeySet >= C4P_Control_GamePad1 && Application.pGamePadControl &&
+			Application.pGamePadControl->OtherBindingHeld(key.Key, Ctrl.iCtrl)) return true;
+#endif
 		int iCom = Control2Com(Ctrl.iCtrl, true);
 		if (iCom != COM_None) LocalPlayerControl(pPlr->Number, iCom);
 		return true;
