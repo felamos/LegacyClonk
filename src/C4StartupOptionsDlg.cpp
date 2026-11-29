@@ -239,7 +239,15 @@ void C4StartupOptionsDlg::KeySelButton::DrawElement(C4FacetEx &cgo)
 	const int buttonIcon = fGamepad && key != KEY_Undefined && Application.pGamePadControl &&
 		Application.pGamePadControl->UsesStandardLayout(Key_GetGamepad(key)) ? GamepadKeyIconIndex(key) : -1;
 	if (buttonIcon >= 0)
-		Game.GraphicsResource.fctXinputButtons.Draw(cgoDraw, true, buttonIcon % 4, buttonIcon / 4);
+	{
+		C4FacetExID &icons =
+#ifdef USE_SDL_FOR_GAMEPAD
+			Application.pGamePadControl->UsesPlayStationLayout(Key_GetGamepad(key))
+				? Game.GraphicsResource.fctPlayStationButtons :
+#endif
+			Game.GraphicsResource.fctXinputButtons;
+		icons.Draw(cgoDraw, true, buttonIcon % 4, buttonIcon / 4);
+	}
 	else
 		Game.GraphicsResource.fctCommand.Draw(cgoDraw, true, iKeyID, 0);
 	if (!fDoHightlight)

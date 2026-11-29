@@ -580,14 +580,7 @@ void C4GamePadControl::FeedEvent(const SDL_Event &event)
 const char *C4GamePadControl::GetButtonGlyph(int slot, C4KeyCode key) const
 {
 	if (!UsesStandardLayout(slot)) return nullptr;
-	bool playstation = false;
-	for (const auto &[id, device] : devices)
-		if (device.slot == slot && device.controller)
-		{
-			const auto type = SDL_GameControllerGetType(device.controller.get());
-			playstation = type == SDL_CONTROLLER_TYPE_PS3 || type == SDL_CONTROLLER_TYPE_PS4 || type == SDL_CONTROLLER_TYPE_PS5;
-			break;
-		}
+	const bool playstation = UsesPlayStationLayout(slot);
 	if (Key_IsGamepadAxis(key))
 	{
 		switch (Key_GetGamepadAxisIndex(key))
@@ -610,6 +603,17 @@ const char *C4GamePadControl::GetButtonGlyph(int slot, C4KeyCode key) const
 	case SDL_CONTROLLER_BUTTON_START: return playstation ? "OPT" : "MENU";
 	default: return nullptr;
 	}
+}
+
+bool C4GamePadControl::UsesPlayStationLayout(int slot) const
+{
+	for (const auto &[id, device] : devices)
+		if (device.slot == slot && device.controller)
+		{
+			const auto type = SDL_GameControllerGetType(device.controller.get());
+			return type == SDL_CONTROLLER_TYPE_PS3 || type == SDL_CONTROLLER_TYPE_PS4 || type == SDL_CONTROLLER_TYPE_PS5;
+		}
+	return false;
 }
 
 bool C4GamePadControl::OtherBindingHeld(C4KeyCode key, int action) const

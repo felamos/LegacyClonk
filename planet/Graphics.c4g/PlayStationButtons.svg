@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="224" viewBox="0 0 128 224">
+  <image href="XinputButtons.png" width="128" height="224"/>
+  <defs>
+    <linearGradient id="key" x2="0" y2="1">
+      <stop stop-color="#41454d"/>
+      <stop offset="1" stop-color="#15171c"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#key)" stroke="#e2e5ec" stroke-width="1.1">
+    <rect x="3" y="35" width="26" height="25" rx="6"/>
+    <rect x="35" y="35" width="26" height="25" rx="6"/>
+    <rect x="67" y="35" width="26" height="25" rx="6"/>
+    <rect x="99" y="35" width="26" height="25" rx="6"/>
+    <rect x="3" y="67" width="26" height="25" rx="6"/>
+    <rect x="35" y="67" width="26" height="25" rx="6"/>
+    <rect x="35" y="195" width="26" height="25" rx="6"/>
+    <rect x="99" y="195" width="26" height="25" rx="6"/>
+  </g>
+  <g fill="#f6f7fa" font-family="Arial, sans-serif" font-weight="bold" text-anchor="middle">
+    <text x="16" y="51" font-size="8">OPT</text>
+    <text x="48" y="51" font-size="8">SHARE</text>
+    <text x="80" y="51" font-size="9">L3</text>
+    <text x="112" y="51" font-size="9">R3</text>
+    <text x="16" y="83" font-size="9">L1</text>
+    <text x="48" y="83" font-size="9">R1</text>
+    <text x="48" y="211" font-size="9">L2</text>
+    <text x="112" y="211" font-size="9">R2</text>
+  </g>
+  <rect x="67" y="67" width="26" height="25" rx="6" fill="url(#key)" stroke="#e2e5ec" stroke-width="1.1"/>
+  <text x="80" y="84" fill="#f6f7fa" font-family="Arial, sans-serif" font-size="10" font-weight="bold" text-anchor="middle">PS</text>
+  <g stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="16" cy="112" r="11" fill="#17191e" stroke="#dce0e8" stroke-width="1.2"/>
+    <path d="M12 108l8 8m0-8l-8 8" stroke="#46a9ff" stroke-width="2.5"/>
+    <circle cx="48" cy="112" r="11" fill="#17191e" stroke="#dce0e8" stroke-width="1.2"/>
+    <circle cx="48" cy="112" r="5.4" stroke="#ff4d5a" stroke-width="2.2"/>
+    <circle cx="80" cy="112" r="11" fill="#17191e" stroke="#dce0e8" stroke-width="1.2"/>
+    <rect x="75.5" y="107.5" width="9" height="9" stroke="#f17ac8" stroke-width="2.2"/>
+    <circle cx="112" cy="112" r="11" fill="#17191e" stroke="#dce0e8" stroke-width="1.2"/>
+    <path d="M112 106.3l5.6 10h-11.2z" stroke="#59d28e" stroke-width="2.2"/>
+  </g>
+</svg>

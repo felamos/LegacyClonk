@@ -100,6 +100,7 @@ public:
 	void FeedEvent(const SDL_Event &event);
 	const char *GetDeviceName(int slot) const;
 	bool UsesStandardLayout(int slot) const;
+	bool UsesPlayStationLayout(int slot) const;
 	const char *GetButtonGlyph(int slot, C4KeyCode key) const;
 	bool OtherBindingHeld(C4KeyCode key, int action) const;
 	const char *GetButtonName(C4KeyCode key) const;

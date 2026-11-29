@@ -74,6 +74,7 @@ public:
 	C4FacetExID fctHand;
 	C4FacetExID fctGamepad;
 	C4FacetExID fctXinputButtons;
+	C4FacetExID fctPlayStationButtons;
 	C4FacetExID fctBuild;
 	C4FacetExID fctEnergyBars;
 	C4Facet fctCursor;

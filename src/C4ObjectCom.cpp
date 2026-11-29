@@ -944,7 +944,13 @@ void DrawCommandKey(C4Facet &cgo, int32_t iCom, bool fPressed, const char *szTex
 		const int button = GamepadKeyIconIndex(key);
 		if (button >= 0)
 		{
-			Game.GraphicsResource.fctXinputButtons.Draw(cgo, true, button % 4, button / 4);
+			C4FacetExID &icons =
+#ifdef USE_SDL_FOR_GAMEPAD
+				Application.pGamePadControl && Application.pGamePadControl->UsesPlayStationLayout(iGamepad)
+					? Game.GraphicsResource.fctPlayStationButtons :
+#endif
+				Game.GraphicsResource.fctXinputButtons;
+			icons.Draw(cgo, true, button % 4, button / 4);
 			return;
 		}
 	}
@@ -973,9 +979,15 @@ void DrawControlKey(C4Facet &cgo, int32_t iControl, bool fPressed, const char *s
 	if (iGamepad >= 0 && iGamepad < C4ConfigMaxGamepads && Application.pGamePadControl)
 	{
 		const int button = GamepadKeyIconIndex(Config.Gamepads[iGamepad].Button[iControl]);
-		if (button >= 0 && button < 16)
+		if (button >= 0 && button < 28)
 		{
-			Game.GraphicsResource.fctXinputButtons.Draw(cgo, true, button % 4, button / 4);
+			C4FacetExID &icons =
+#ifdef USE_SDL_FOR_GAMEPAD
+				Application.pGamePadControl->UsesPlayStationLayout(iGamepad)
+					? Game.GraphicsResource.fctPlayStationButtons :
+#endif
+				Game.GraphicsResource.fctXinputButtons;
+			icons.Draw(cgo, true, button % 4, button / 4);
 			return;
 		}
 	}
