@@ -21,6 +21,9 @@
 #include "C4GuiEdit.h"
 #include "C4GuiListBox.h"
 #include <C4StartupPlrSelDlg.h>
+#ifdef USE_SDL_FOR_GAMEPAD
+#include "C4GamePadCon.h"
+#endif
 
 #include <C4StartupMainDlg.h>
 #include <C4Random.h>
@@ -1311,6 +1314,17 @@ void C4StartupPlrPropertiesDlg::UpdatePlayerControl()
 	C4Facet &rfctCtrlPic = (C4P.PrefControl < C4P_Control_GamePad1) ? Game.GraphicsResource.fctKeyboard : Game.GraphicsResource.fctGamepad;
 	pCtrlImg->SetFacet(rfctCtrlPic);
 	pCtrlImg->GetMFacet().X += rfctCtrlPic.Wdt * (C4P.PrefControl - ((C4P.PrefControl < C4P_Control_GamePad1) ? 0 : C4P_Control_GamePad1));
+#ifdef USE_SDL_FOR_GAMEPAD
+	if (C4P.PrefControl >= C4P_Control_GamePad1 && Application.pGamePadControl)
+	{
+		const int slot = C4P.PrefControl - C4P_Control_GamePad1;
+		const char *name = Application.pGamePadControl->GetDeviceName(slot);
+		pCtrlImg->SetToolTip(LoadResStr(C4ResStrTableKey::IDS_CTL_PADSLOT, slot + 1,
+			name ? name : LoadResStr(C4ResStrTableKey::IDS_CHAT_NOTCONNECTED)).c_str());
+	}
+	else
+		pCtrlImg->SetToolTip(LoadResStr(C4ResStrTableKey::IDS_DLGTIP_PLAYERCONTROL));
+#endif
 	// update mouse image
 	pMouseBtn->SetIcon(C4P.PrefMouse ? C4GUI::Ico_MouseOn : C4GUI::Ico_MouseOff);
 }

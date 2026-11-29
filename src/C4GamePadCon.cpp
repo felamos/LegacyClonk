@@ -276,187 +276,301 @@ void C4GamePadOpener::SetGamePad(int iNewGamePad)
 #elif defined(USE_SDL_FOR_GAMEPAD)
 
 #include <SDL.h>
-#include <stdexcept>
 
-C4GamePadControl::C4GamePadControl()
+C4GamePadControl::C4GamePadControl() : controllerSubsystem(SDL_INIT_GAMECONTROLLER)
 {
-	// Initialize SDL, if necessary.
-	try
-	{
-		sdlJoystickSubSys.emplace(SDL_INIT_JOYSTICK);
-	}
-	catch (const std::runtime_error &e)
-	{
-		LogNTr(spdlog::level::err, "SDL: {}", e.what());
-		// TODO: Handle
-		throw;
-	}
 	SDL_JoystickEventState(SDL_ENABLE);
-	if (!SDL_NumJoysticks()) LogNTr("No Gamepad found");
+	SDL_GameControllerEventState(SDL_ENABLE);
+	for (int i = 0; i < SDL_NumJoysticks(); ++i) AddDevice(i);
 }
 
-C4GamePadControl::~C4GamePadControl() {}
+C4GamePadControl::~C4GamePadControl() = default;
 
-void C4GamePadControl::Execute()
+// SDL's main loop forwards device and input events, including in modal dialogs.
+void C4GamePadControl::Execute() {}
+
+void C4GamePadControl::AddDevice(int index)
 {
-#ifndef USE_SDL_MAINLOOP
-	SDL_Event event;
-	while (SDL_PollEvent(&event))
+	if (index < 0 || index >= SDL_NumJoysticks()) return;
+	Device device;
+	if (SDL_IsGameController(index)) device.controller.reset(SDL_GameControllerOpen(index));
+	SDL_Joystick *joystick;
+	if (device.controller)
+		joystick = SDL_GameControllerGetJoystick(device.controller.get());
+	else
 	{
-		switch (event.type)
-		{
-		case SDL_JOYAXISMOTION:
-		case SDL_JOYBALLMOTION:
-		case SDL_JOYHATMOTION:
-		case SDL_JOYBUTTONDOWN:
-		case SDL_JOYBUTTONUP:
-			FeedEvent(event);
-			break;
-		}
+		device.joystick.reset(SDL_JoystickOpen(index));
+		joystick = device.joystick.get();
+	}
+	if (!joystick) return;
+	auto id = SDL_JoystickInstanceID(joystick);
+	if (id < 0 || devices.contains(id)) return;
+
+	char guid[33];
+	SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(joystick), guid, sizeof(guid));
+	device.identity = guid;
+	const char *detail = nullptr;
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+	detail = SDL_JoystickGetSerial(joystick);
+#endif
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+	if (!detail || !*detail)
+	{
+		detail = SDL_JoystickPath(joystick);
+		if (detail && *detail) device.identity += std::string("/path/") + detail;
+		detail = nullptr;
 	}
 #endif
+	if (detail && *detail) device.identity += std::string("/serial/") + detail;
+	const char *name = SDL_JoystickName(joystick);
+	device.name = name ? name : "Gamepad";
+	devices.emplace(id, std::move(device));
+	FillSlots();
 }
 
-namespace
+C4GamePadControl::Device *C4GamePadControl::FindSlot(int slot)
 {
-	const int deadZone = 13337;
+	for (auto &[id, device] : devices)
+		if (device.slot == slot) return &device;
+	return nullptr;
+}
 
-	int amplify(int i)
+void C4GamePadControl::FillSlots()
+{
+	// Only a deliberate assignment reserves a slot across sessions. Other
+	// devices can immediately use any remaining slot in connection order.
+	for (auto &[id, device] : devices)
 	{
-		if (i < 0)
-			return -(deadZone + 1);
-		if (i > 0)
-			return deadZone + 1;
-		return 0;
+		if (device.slot >= 0) continue;
+		int available = -1, modelSlot = -1, modelMatches = 0;
+		// Some backends change their path after reconnect. A single saved
+		// controller of that model can still be recognized by GUID.
+		const auto guid = std::string_view(device.identity).substr(0, 32);
+		for (int slot = 0; slot < C4ConfigMaxGamepads; ++slot)
+		{
+			const auto &preferred = Config.Gamepads[slot].Device;
+			const bool sameModel = preferred.starts_with(guid) && preferred.find("/serial/") == std::string::npos;
+			if (sameModel) ++modelMatches;
+			if (FindSlot(slot)) continue;
+			if (sameModel) modelSlot = slot;
+			if (preferred == device.identity) { device.slot = slot; break; }
+			if (available < 0 && preferred.empty()) available = slot;
+		}
+		if (device.slot >= 0) continue;
+		device.slot = (modelMatches == 1 && modelSlot >= 0 && device.identity.find("/serial/") == std::string::npos)
+			? modelSlot : available;
 	}
 }
 
-void C4GamePadControl::FeedEvent(SDL_Event &event)
+const char *C4GamePadControl::GetDeviceName(int slot) const
 {
+	for (const auto &[id, device] : devices)
+		if (device.slot == slot) return device.name.c_str();
+	return nullptr;
+}
+
+static void ReleaseKeys(int slot, const std::map<uint8_t, unsigned> &held)
+{
+	for (const auto &[key, sources] : held)
+		Game.DoKeyboardInput(KEY_Gamepad(slot, key), KEYEV_Up, false, false, false, false);
+}
+
+void C4GamePadControl::ReleaseSlot(int slot)
+{
+	if (slot < 0) return;
+	if (auto *device = FindSlot(slot)) ReleaseKeys(slot, std::exchange(device->held, {}));
+}
+
+void C4GamePadControl::AssignDevice(SDL_JoystickID id, int slot)
+{
+	const auto it = devices.find(id);
+	if (it == devices.end() || !Inside(slot, 0, C4ConfigMaxGamepads - 1)) return;
+	auto &device = it->second;
+	if (device.slot == slot)
+	{
+		Config.Gamepads[slot].Device = device.identity;
+		return;
+	}
+
+	const int old = device.slot;
+	auto held = std::exchange(device.held, {});
+	decltype(held) displacedKeys;
+	auto *other = FindSlot(slot);
+	if (old >= 0) Config.Gamepads[old].Device = other ? other->identity : Config.Gamepads[slot].Device;
+	if (other)
+	{
+		displacedKeys.swap(other->held);
+		other->slot = old;
+	}
+	device.slot = slot;
+	Config.Gamepads[slot].Device = device.identity;
+	FillSlots();
+	// Releasing a GUI button may enter another event loop. Finish swapping
+	// before dispatch and keep the old key state independent of device lifetime.
+	ReleaseKeys(old, held);
+	ReleaseKeys(slot, displacedKeys);
+}
+
+void C4GamePadControl::CaptureDevice(std::function<void(SDL_JoystickID)> callback)
+{
+	captureButton.reset();
+	capture = std::move(callback);
+}
+
+void C4GamePadControl::SetKey(SDL_JoystickID id, uint8_t key, bool down, unsigned source)
+{
+	auto it = devices.find(id);
+	if (it == devices.end() || it->second.slot < 0 || (down && capture)) return;
+	auto &held = it->second.held;
+	const auto prev = held.find(key);
+	const unsigned before = prev == held.end() ? 0 : prev->second;
+	const unsigned after = down ? before | source : before & ~source;
+	if (after == before) return;
+	if (after) held[key] = after; else held.erase(prev);
+	if (!!before != !!after)
+		Game.DoKeyboardInput(KEY_Gamepad(it->second.slot, key), down ? KEYEV_Down : KEYEV_Up, false, false, false, false);
+}
+
+void C4GamePadControl::Axis(SDL_JoystickID id, uint8_t axis, int value)
+{
+	if (axis >= 16) return;
+	constexpr int deadZone = 13337;
+	// Release the old direction before pressing the opposite direction.
+	if (value >= -deadZone) SetKey(id, KEY_JOY_Axis(axis, false), false);
+	if (value <= deadZone) SetKey(id, KEY_JOY_Axis(axis, true), false);
+	if (value < -deadZone || value > deadZone) SetKey(id, KEY_JOY_Axis(axis, value > 0), true);
+}
+
+void C4GamePadControl::FeedEvent(const SDL_Event &event)
+{
+	SDL_JoystickID id;
+	bool mapped = false;
 	switch (event.type)
 	{
+	case SDL_JOYDEVICEADDED: AddDevice(event.jdevice.which); return;
+	case SDL_JOYDEVICEREMOVED:
+		if (auto it = devices.find(event.jdevice.which); it != devices.end())
+		{
+			auto removed = devices.extract(it);
+			if (captureButton && captureButton->first == event.jdevice.which) captureButton.reset();
+			FillSlots();
+			ReleaseKeys(removed.mapped().slot, removed.mapped().held);
+		}
+		return;
+	case SDL_JOYAXISMOTION: id = event.jaxis.which; break;
+	case SDL_JOYHATMOTION: id = event.jhat.which; break;
+	case SDL_JOYBALLMOTION: id = event.jball.which; break;
+	case SDL_JOYBUTTONDOWN: case SDL_JOYBUTTONUP: id = event.jbutton.which; break;
+	case SDL_CONTROLLERAXISMOTION: id = event.caxis.which; mapped = true; break;
+	case SDL_CONTROLLERBUTTONDOWN: case SDL_CONTROLLERBUTTONUP: id = event.cbutton.which; mapped = true; break;
+	default: return;
+	}
+
+	auto it = devices.find(id);
+	if (it == devices.end()) return;
+	if (capture)
+	{
+		// Capture the raw click even from a waiting fifth controller. Completing
+		// on release keeps this click from operating the newly assigned slot.
+		if (event.type == SDL_JOYBUTTONDOWN) captureButton.emplace(id, event.jbutton.button);
+		if (event.type == SDL_JOYBUTTONUP && captureButton == std::pair{id, event.jbutton.button})
+		{
+			captureButton.reset();
+			capture(id);
+			return;
+		}
+		// Previously held inputs may be released while the dialog is open.
+		// SetKey suppresses new presses until capture ends.
+	}
+	const auto &device = it->second;
+	if (device.slot < 0 || mapped != (device.controller && Config.Gamepads[device.slot].StandardLayout)) return;
+	switch (event.type)
+	{
+	case SDL_CONTROLLERBUTTONDOWN: case SDL_CONTROLLERBUTTONUP:
+	{
+		const bool down = event.type == SDL_CONTROLLERBUTTONDOWN;
+		switch (event.cbutton.button)
+		{
+		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:  SetKey(id, KEY_JOY_Axis(0, false), down, 2); break;
+		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: SetKey(id, KEY_JOY_Axis(0, true), down, 2); break;
+		case SDL_CONTROLLER_BUTTON_DPAD_UP:    SetKey(id, KEY_JOY_Axis(1, false), down, 2); break;
+		case SDL_CONTROLLER_BUTTON_DPAD_DOWN:  SetKey(id, KEY_JOY_Axis(1, true), down, 2); break;
+		default: SetKey(id, KEY_JOY_Button(event.cbutton.button), down); break;
+		}
+		break;
+	}
+	case SDL_CONTROLLERAXISMOTION: Axis(id, event.caxis.axis, event.caxis.value); break;
+	case SDL_JOYAXISMOTION: Axis(id, event.jaxis.axis, event.jaxis.value); break;
+	case SDL_JOYBUTTONDOWN: case SDL_JOYBUTTONUP:
+		if (event.jbutton.button < 32) SetKey(id, KEY_JOY_Button(event.jbutton.button), event.type == SDL_JOYBUTTONDOWN);
+		break;
 	case SDL_JOYHATMOTION:
-	{
-		SDL_Event fakeX;
-		fakeX.jaxis.type = SDL_JOYAXISMOTION;
-		fakeX.jaxis.which = event.jhat.which;
-		fakeX.jaxis.axis = event.jhat.hat * 2 + 6; /* *magic*number* */
-		fakeX.jaxis.value = 0;
-		SDL_Event fakeY = fakeX;
-		fakeY.jaxis.axis += 1;
-		switch (event.jhat.value)
+		if (event.jhat.hat < 3)
 		{
-		case SDL_HAT_LEFTUP:    fakeX.jaxis.value = amplify(-1); fakeY.jaxis.value = amplify(-1); break;
-		case SDL_HAT_LEFT:      fakeX.jaxis.value = amplify(-1); break;
-		case SDL_HAT_LEFTDOWN:  fakeX.jaxis.value = amplify(-1); fakeY.jaxis.value = amplify(+1); break;
-		case SDL_HAT_UP:        fakeY.jaxis.value = amplify(-1); break;
-		case SDL_HAT_DOWN:      fakeY.jaxis.value = amplify(+1); break;
-		case SDL_HAT_RIGHTUP:   fakeX.jaxis.value = amplify(+1); fakeY.jaxis.value = amplify(-1); break;
-		case SDL_HAT_RIGHT:     fakeX.jaxis.value = amplify(+1); break;
-		case SDL_HAT_RIGHTDOWN: fakeX.jaxis.value = amplify(+1); fakeY.jaxis.value = amplify(+1); break;
+			const int axis = 6 + event.jhat.hat * 2;
+			const int hat = event.jhat.value;
+			Axis(id, axis, ((hat & SDL_HAT_RIGHT) != 0) * 32767 - ((hat & SDL_HAT_LEFT) != 0) * 32767);
+			Axis(id, axis + 1, ((hat & SDL_HAT_DOWN) != 0) * 32767 - ((hat & SDL_HAT_UP) != 0) * 32767);
 		}
-		FeedEvent(fakeX);
-		FeedEvent(fakeY);
-		return;
-	}
+		break;
 	case SDL_JOYBALLMOTION:
+		if (event.jball.ball < 2)
+		{
+			const int axis = 12 + event.jball.ball * 2;
+			auto pulse = [&](int axis, int delta) {
+				if (!delta) return;
+				SetKey(id, KEY_JOY_Axis(axis, delta > 0), true);
+				SetKey(id, KEY_JOY_Axis(axis, delta > 0), false);
+			};
+			pulse(axis, event.jball.xrel);
+			pulse(axis + 1, event.jball.yrel);
+		}
+		break;
+	}
+}
+
+bool C4GamePadControl::UsesStandardLayout(int slot) const
+{
+	if (!Inside(slot, 0, C4ConfigMaxGamepads - 1) || !Config.Gamepads[slot].StandardLayout) return false;
+	for (const auto &[id, device] : devices)
+		if (device.slot == slot) return device.controller != nullptr;
+	return true; // show the standard layout when configuring an empty slot
+}
+
+const char *C4GamePadControl::GetButtonName(C4KeyCode key) const
+{
+	const auto slot = Key_GetGamepad(key);
+	if (!UsesStandardLayout(slot)) return nullptr;
+
+	if (Key_IsGamepadButton(key))
 	{
-		SDL_Event fake;
-		fake.jaxis.type = SDL_JOYAXISMOTION;
-		fake.jaxis.which = event.jball.which;
-		fake.jaxis.axis = event.jball.ball * 2 + 12; /* *magic*number* */
-		fake.jaxis.value = amplify(event.jball.xrel);
-		FeedEvent(event);
-		fake.jaxis.axis += 1;
-		fake.jaxis.value = amplify(event.jball.yrel);
-		FeedEvent(event);
-		return;
+		static constexpr const char *names[] = {"A / Cross", "B / Circle", "X / Square", "Y / Triangle",
+			"Back / Share", "Guide / PS", "Menu / Options", "LS / L3", "RS / R3", "LB / L1", "RB / R1"};
+		const auto button = Key_GetGamepadButtonIndex(key);
+		if (button < std::size(names)) return names[button];
 	}
-	case SDL_JOYAXISMOTION:
+	if (Key_IsGamepadAxis(key))
 	{
-		C4KeyCode minCode = KEY_Gamepad(event.jaxis.which, KEY_JOY_Axis(event.jaxis.axis, false));
-		C4KeyCode maxCode = KEY_Gamepad(event.jaxis.which, KEY_JOY_Axis(event.jaxis.axis, true));
-
-		// FIXME: This assumes that the axis really rests around (0, 0) if it is not used, which is not always true.
-		if (event.jaxis.value < -deadZone)
+		const bool high = Key_IsGamepadAxisHigh(key);
+		switch (Key_GetGamepadAxisIndex(key))
 		{
-			if (PressedAxis.count(minCode) == 0)
-			{
-				Game.DoKeyboardInput(
-					KEY_Gamepad(event.jaxis.which, minCode),
-					KEYEV_Down, false, false, false, false);
-				PressedAxis.insert(minCode);
-			}
+		case SDL_CONTROLLER_AXIS_LEFTX: return high ? "Right" : "Left";
+		case SDL_CONTROLLER_AXIS_LEFTY: return high ? "Down" : "Up";
+		case SDL_CONTROLLER_AXIS_RIGHTX: return high ? "RS Right" : "RS Left";
+		case SDL_CONTROLLER_AXIS_RIGHTY: return high ? "RS Down" : "RS Up";
+		case SDL_CONTROLLER_AXIS_TRIGGERLEFT: return "LT / L2";
+		case SDL_CONTROLLER_AXIS_TRIGGERRIGHT: return "RT / R2";
 		}
-		else
-		{
-			if (PressedAxis.count(minCode) != 0)
-			{
-				Game.DoKeyboardInput(
-					KEY_Gamepad(event.jaxis.which, minCode),
-					KEYEV_Up, false, false, false, false);
-				PressedAxis.erase(minCode);
-			}
-		}
-		if (event.jaxis.value > +deadZone)
-		{
-			if (PressedAxis.count(maxCode) == 0)
-			{
-				Game.DoKeyboardInput(
-					KEY_Gamepad(event.jaxis.which, maxCode),
-					KEYEV_Down, false, false, false, false);
-				PressedAxis.insert(maxCode);
-			}
-		}
-		else
-		{
-			if (PressedAxis.count(maxCode) != 0)
-			{
-				Game.DoKeyboardInput(
-					KEY_Gamepad(event.jaxis.which, maxCode),
-					KEYEV_Up, false, false, false, false);
-				PressedAxis.erase(maxCode);
-			}
-		}
-		break;
 	}
-	case SDL_JOYBUTTONDOWN:
-		Game.DoKeyboardInput(
-			KEY_Gamepad(event.jbutton.which, KEY_JOY_Button(event.jbutton.button)),
-			KEYEV_Down, false, false, false, false);
-		break;
-	case SDL_JOYBUTTONUP:
-		Game.DoKeyboardInput(
-			KEY_Gamepad(event.jbutton.which, KEY_JOY_Button(event.jbutton.button)),
-			KEYEV_Up, false, false, false, false);
-		break;
-	}
+	return nullptr;
 }
 
-int C4GamePadControl::GetGamePadCount()
-{
-	return (SDL_NumJoysticks());
-}
+int C4GamePadControl::GetGamePadCount() { return static_cast<int>(devices.size()); }
 
-C4GamePadOpener::C4GamePadOpener(int iGamepad)
-{
-	Joy = SDL_JoystickOpen(iGamepad);
-	if (!Joy) LogNTr(spdlog::level::err, "SDL: {}", SDL_GetError());
-}
-
-C4GamePadOpener::~C4GamePadOpener()
-{
-	if (Joy) SDL_JoystickClose(Joy);
-}
-
-void C4GamePadOpener::SetGamePad(int iGamepad)
-{
-	if (Joy)
-		SDL_JoystickClose(Joy);
-	Joy = SDL_JoystickOpen(iGamepad);
-	if (!Joy)
-		LogNTr(spdlog::level::err, "SDL: {}", SDL_GetError());
-}
+// On SDL, the application owns all handles so devices can be claimed at any time.
+C4GamePadOpener::C4GamePadOpener(int) {}
+C4GamePadOpener::~C4GamePadOpener() = default;
+void C4GamePadOpener::SetGamePad(int) {}
 
 #else
 

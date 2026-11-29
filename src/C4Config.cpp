@@ -17,6 +17,10 @@
 /* Game configuration as stored in registry */
 
 #include <C4Config.h>
+#if defined(C4ENGINE) && defined(USE_SDL_FOR_GAMEPAD)
+#include "C4KeyboardInput.h"
+#include <SDL_gamecontroller.h>
+#endif
 
 #include "C4Version.h"
 #ifdef C4ENGINE
@@ -284,17 +288,13 @@ void C4ConfigIRC::CompileFunc(StdCompiler *pComp)
 	pComp->Value(mkNamingAdapt(s(Channel),       "Channel",          "#clonken,#legacyclonk", false, true));
 }
 
-void C4ConfigGamepad::CompileFunc(StdCompiler *pComp, bool fButtonsOnly)
+void C4ConfigGamepad::CompileFunc(StdCompiler *pComp, int slot)
 {
-	/* The defaults here are for a Logitech Dual Action under Linux-SDL. Better than nothing, I guess. */
-	if (!fButtonsOnly)
+	for (int i = 0; i < 6; ++i)
 	{
-		for (int i = 0; i < 6; ++i)
-		{
-			pComp->Value(mkNamingAdapt(AxisMin[i],        std::format("Axis{}Min",        i).c_str(), 0u));
-			pComp->Value(mkNamingAdapt(AxisMax[i],        std::format("Axis{}Max",        i).c_str(), 0u));
-			pComp->Value(mkNamingAdapt(AxisCalibrated[i], std::format("Axis{}Calibrated", i).c_str(), false));
-		}
+		pComp->Value(mkNamingAdapt(AxisMin[i],        std::format("Axis{}Min",        i).c_str(), 0u));
+		pComp->Value(mkNamingAdapt(AxisMax[i],        std::format("Axis{}Max",        i).c_str(), 0u));
+		pComp->Value(mkNamingAdapt(AxisCalibrated[i], std::format("Axis{}Calibrated", i).c_str(), false));
 	}
 	pComp->Value(mkNamingAdapt(Button[0],  "Button1",  -1));
 	pComp->Value(mkNamingAdapt(Button[1],  "Button2",  -1));
@@ -308,12 +308,33 @@ void C4ConfigGamepad::CompileFunc(StdCompiler *pComp, bool fButtonsOnly)
 	pComp->Value(mkNamingAdapt(Button[9],  "Button10", -1));
 	pComp->Value(mkNamingAdapt(Button[10], "Button11", -1));
 	pComp->Value(mkNamingAdapt(Button[11], "Button12", -1));
+#ifdef USE_SDL_FOR_GAMEPAD
+	pComp->Value(mkNamingAdapt(Device, "Device", std::string{}));
+	pComp->Value(mkNamingAdapt(StandardLayout, "StandardLayout", false));
+	// Pre-controller-API bindings refer to raw joystick indices. Keep that input
+	// mode until the user explicitly restores this slot's default layout.
+	if (pComp->isCompiler() && std::ranges::all_of(Button, [](int key) { return key == -1; }))
+		Reset(slot);
+#endif
 }
 
-void C4ConfigGamepad::Reset()
+void C4ConfigGamepad::Reset(int slot)
 {
-	// loads an empty config for the gamepad config
-	StdCompilerNull Comp; Comp.Compile(mkParAdapt(*this, false));
+	std::ranges::fill(AxisMin, 0);
+	std::ranges::fill(AxisMax, 0);
+	std::ranges::fill(AxisCalibrated, false);
+#ifdef USE_SDL_FOR_GAMEPAD
+	StandardLayout = true;
+	const uint8_t defaults[C4MaxKey] = {
+		KEY_JOY_Button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER), KEY_JOY_Button(SDL_CONTROLLER_BUTTON_Y), KEY_JOY_Button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER),
+		KEY_JOY_Button(SDL_CONTROLLER_BUTTON_B), KEY_JOY_Button(SDL_CONTROLLER_BUTTON_A), KEY_JOY_Button(SDL_CONTROLLER_BUTTON_X),
+		KEY_JOY_Axis(0, false), KEY_JOY_Axis(1, true), KEY_JOY_Axis(0, true),
+		KEY_JOY_Button(SDL_CONTROLLER_BUTTON_START), KEY_JOY_Axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, true), KEY_JOY_Axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, true)
+	};
+	for (int i = 0; i < C4MaxKey; ++i) Button[i] = KEY_Gamepad(slot, defaults[i]);
+#else
+	std::ranges::fill(Button, -1);
+#endif
 }
 
 void C4ConfigControls::CompileFunc(StdCompiler *pComp, bool fKeysOnly)
@@ -854,7 +875,7 @@ void C4Config::CompileFunc(StdCompiler *pComp)
 #ifdef C4ENGINE
 	pComp->Value(mkNamingAdapt(Controls,  "Controls"));
 	for (int i = 0; i < C4ConfigMaxGamepads; ++i)
-		pComp->Value(mkNamingAdapt(Gamepads[i], std::format("Gamepad{}", i).c_str()));
+		pComp->Value(mkNamingAdapt(mkParAdapt(Gamepads[i], i), std::format("Gamepad{}", i).c_str()));
 	pComp->Value(mkNamingAdapt(Graphics,  "Graphics"));
 	pComp->Value(mkNamingAdapt(Sound,     "Sound"));
 	pComp->Value(mkNamingAdapt(Network,   "Network"));

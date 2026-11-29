@@ -271,8 +271,12 @@ public:
 	int32_t Button[C4MaxKey];
 	uint32_t AxisMin[6], AxisMax[6];
 	bool AxisCalibrated[6];
-	void CompileFunc(StdCompiler *pComp, bool fButtonsOnly = false);
-	void Reset(); // reset all buttons and axis calibration to default
+#ifdef USE_SDL_FOR_GAMEPAD
+	std::string Device;
+	bool StandardLayout;
+#endif
+	void CompileFunc(StdCompiler *pComp, int slot);
+	void Reset(int slot);
 };
 
 class C4ConfigControls

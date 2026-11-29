@@ -259,12 +259,11 @@ C4StartupOptionsDlg::ControlConfigArea::ControlConfigArea(const C4Rect &rcArea, 
 	CStdFont *pUseFont = &(C4Startup::Get()->Graphics.BookFont);
 	SetBounds(rcArea);
 	C4GUI::ComponentAligner caArea(rcArea, iHMargin, iVMargin, true);
-	// get number of control sets to be configured
-	iMaxControlSets = 1; // do not devide by zero
-	if (fGamepad && Application.pGamePadControl)
-		iMaxControlSets = (std::max)(1, Application.pGamePadControl->GetGamePadCount());
-	if (!fGamepad)
-		iMaxControlSets = C4MaxKeyboardSet;
+	iMaxControlSets = fGamepad ? C4ConfigMaxGamepads : C4MaxKeyboardSet;
+#ifndef USE_SDL_FOR_GAMEPAD
+	if (fGamepad)
+		iMaxControlSets = Application.pGamePadControl ? BoundBy(Application.pGamePadControl->GetGamePadCount(), 1, C4ConfigMaxGamepads) : 1;
+#endif
 	ppKeyControlSetBtns = new C4GUI::IconButton *[iMaxControlSets];
 	// top line buttons to select keyboard set or gamepad
 	C4Facet fctCtrlPic = fGamepad ? Game.GraphicsResource.fctGamepad : Game.GraphicsResource.fctKeyboard;
@@ -290,6 +289,22 @@ C4StartupOptionsDlg::ControlConfigArea::ControlConfigArea(const C4Rect &rcArea, 
 	caArea.ExpandTop(caArea.GetVMargin());
 	AddElement(new C4GUI::HorizontalLine(caArea.GetFromTop(2)));
 	caArea.ExpandTop(caArea.GetVMargin());
+#ifdef USE_SDL_FOR_GAMEPAD
+	if (fGamepad && Application.pGamePadControl)
+	{
+		const char *assign = LoadResStr(C4ResStrTableKey::IDS_CTL_ASSIGNPAD);
+		int width, height;
+		pUseFont->GetTextExtent(assign, width, height, true);
+		C4GUI::ComponentAligner row(caArea.GetFromTop(SmallButton::GetDefaultButtonHeight()), 2, 0);
+		auto *button = new C4GUI::CallbackButton<ControlConfigArea, SmallButton>(assign, row.GetFromRight(width + height * 2), &ControlConfigArea::OnAssignDevice, this);
+		auto *nameArea = new C4GUI::Window();
+		nameArea->SetBounds(row.GetAll());
+		AddElement(nameArea);
+		nameArea->AddElement(deviceLabel = new C4GUI::Label("", 0, (row.GetHeight() - height) / 2, ALeft, C4StartupFontClr, pUseFont, false, false));
+		AddElement(button);
+	}
+#endif
+	C4GUI::ComponentAligner caKeyBottomBtns(caArea.GetFromBottom(C4GUI_ButtonHgt), 2, 0);
 	C4Facet &rfctKey = Game.GraphicsResource.fctKey;
 	int32_t iKeyAreaMaxWdt = caArea.GetWidth() - 2 * caArea.GetHMargin(), iKeyAreaMaxHgt = caArea.GetHeight() - 2 * caArea.GetVMargin();
 	int32_t iKeyWdt = rfctKey.Wdt * 3 / 2, iKeyHgt = rfctKey.Hgt * 3 / 2;
@@ -325,8 +340,6 @@ C4StartupOptionsDlg::ControlConfigArea::ControlConfigArea(const C4Rect &rcArea, 
 		}
 	}
 	// bottom area controls
-	caArea.ExpandBottom(-iKeyHgt / 2);
-	C4GUI::ComponentAligner caKeyBottomBtns(caArea.GetFromBottom(C4GUI_ButtonHgt), 2, 0);
 	// gamepad: Use for GUI
 	if (fGamepad)
 	{
@@ -340,12 +353,12 @@ C4StartupOptionsDlg::ControlConfigArea::ControlConfigArea(const C4Rect &rcArea, 
 		AddElement(pGUICtrl);
 	}
 	// reset button
-	const char *szBtnText = LoadResStr(C4ResStrTableKey::IDS_BTN_RESETKEYBOARD);
+	const char *szBtnText = LoadResStrChoice(fGamepad, C4ResStrTableKey::IDS_CTL_RESETPAD, C4ResStrTableKey::IDS_BTN_RESETKEYBOARD);
 	int32_t iButtonWidth = 100, iButtonHeight = 20; C4GUI::Button *btn;
 	C4GUI::GetRes()->CaptionFont.GetTextExtent(szBtnText, iButtonWidth, iButtonHeight, true);
 	C4Rect rcResetBtn = caKeyBottomBtns.GetFromRight(std::min<int32_t>(iButtonWidth + iButtonHeight * 4, caKeyBottomBtns.GetInnerWidth()));
 	AddElement(btn = new C4GUI::CallbackButton<C4StartupOptionsDlg::ControlConfigArea, SmallButton>(szBtnText, rcResetBtn, &C4StartupOptionsDlg::ControlConfigArea::OnResetKeysBtn, this));
-	btn->SetToolTip(LoadResStr(C4ResStrTableKey::IDS_MSG_RESETKEYSETS));
+	btn->SetToolTip(LoadResStrChoice(fGamepad, C4ResStrTableKey::IDS_DESC_RESETPAD, C4ResStrTableKey::IDS_MSG_RESETKEYSETS));
 
 	UpdateCtrlSet();
 }
@@ -355,6 +368,40 @@ C4StartupOptionsDlg::ControlConfigArea::~ControlConfigArea()
 	delete[] ppKeyControlSetBtns;
 	delete pGamepadOpener;
 }
+
+#ifdef USE_SDL_FOR_GAMEPAD
+void C4StartupOptionsDlg::ControlConfigArea::DrawElement(C4FacetEx &cgo)
+{
+	if (deviceLabel && Application.pGamePadControl)
+	{
+		const char *name = Application.pGamePadControl->GetDeviceName(iSelectedCtrlSet);
+		if (!name) name = LoadResStr(C4ResStrTableKey::IDS_CHAT_NOTCONNECTED);
+		if (shownDevice != name)
+		{
+			shownDevice = name;
+			auto label = LoadResStr(C4ResStrTableKey::IDS_CTL_PADSLOT, iSelectedCtrlSet + 1, name);
+			deviceLabel->SetText(label, false);
+			deviceLabel->SetToolTip(label.c_str());
+		}
+	}
+	C4GUI::Window::DrawElement(cgo);
+}
+
+void C4StartupOptionsDlg::ControlConfigArea::OnAssignDevice(C4GUI::Control *)
+{
+	auto *pads = Application.pGamePadControl;
+	const int slot = iSelectedCtrlSet;
+	auto *dialog = new C4GUI::MessageDialog(LoadResStr(C4ResStrTableKey::IDS_MSG_ASSIGNPAD, iSelectedCtrlSet + 1).c_str(),
+		LoadResStr(C4ResStrTableKey::IDS_CTL_ASSIGNPAD), C4GUI::MessageDialog::btnAbort, C4GUI::Ico_Gamepad);
+	dialog->SetDelOnClose(false);
+	SDL_JoystickID selected = -1;
+	pads->CaptureDevice([&](SDL_JoystickID id) { selected = id; dialog->Close(true); });
+	const bool accepted = GetScreen()->ShowModalDlg(dialog);
+	if (Application.pGamePadControl != pads) return;
+	pads->CaptureDevice({});
+	if (accepted) pads->AssignDevice(selected, slot);
+}
+#endif
 
 void C4StartupOptionsDlg::ControlConfigArea::OnCtrlSetBtn(C4GUI::Control *btn)
 {
@@ -372,6 +419,9 @@ void C4StartupOptionsDlg::ControlConfigArea::OnCtrlSetBtn(C4GUI::Control *btn)
 
 void C4StartupOptionsDlg::ControlConfigArea::UpdateCtrlSet()
 {
+#ifdef USE_SDL_FOR_GAMEPAD
+	shownDevice.clear();
+#endif
 	// selected keyboard set btn gets a highlight
 	int i;
 	for (i = 0; i < iMaxControlSets; ++i)
@@ -423,8 +473,10 @@ void C4StartupOptionsDlg::ControlConfigArea::OnResetKeysBtn(C4GUI::Control *btn)
 	// default keys and axis reset
 	if (fGamepad)
 	{
-		for (int i = 0; i < C4ConfigMaxGamepads; ++i)
-			Config.Gamepads[i].Reset();
+#ifdef USE_SDL_FOR_GAMEPAD
+		if (Application.pGamePadControl) Application.pGamePadControl->ReleaseSlot(iSelectedCtrlSet);
+#endif
+		Config.Gamepads[iSelectedCtrlSet].Reset(iSelectedCtrlSet);
 	}
 	else
 		Config.Controls.ResetKeys();

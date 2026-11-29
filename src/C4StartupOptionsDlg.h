@@ -206,6 +206,12 @@ private:
 
 	protected:
 		void UpdateCtrlSet();
+#ifdef USE_SDL_FOR_GAMEPAD
+		C4GUI::Label *deviceLabel = nullptr;
+		std::string shownDevice;
+		void DrawElement(C4FacetEx &cgo) override;
+		void OnAssignDevice(C4GUI::Control *btn);
+#endif
 
 		void OnCtrlSetBtn(C4GUI::Control *btn);
 		void OnCtrlKeyBtn(C4GUI::Control *btn);

@@ -21,6 +21,10 @@
 #include <C4KeyboardInput.h>
 
 #include <C4Game.h>
+#ifdef USE_SDL_FOR_GAMEPAD
+#include "C4Application.h"
+#include "C4GamePadCon.h"
+#endif
 #include <C4Wrappers.h>
 
 #ifdef USE_X11
@@ -335,6 +339,10 @@ std::string C4KeyCodeEx::KeyCode2String(C4KeyCode wCode, bool fHumanReadable, bo
 	// Gamepad keys
 	if (Key_IsGamepad(wCode))
 	{
+#ifdef USE_SDL_FOR_GAMEPAD
+		if (fHumanReadable && Application.pGamePadControl)
+			if (const char *name = Application.pGamePadControl->GetButtonName(wCode)) return name;
+#endif
 		int iGamepad = Key_GetGamepad(wCode);
 		int iGamepadButton = Key_GetGamepadButton(wCode);
 		switch (iGamepadButton)
@@ -714,6 +722,12 @@ bool C4KeyboardInput::DoInput(const C4KeyCodeEx &InKey, C4KeyEventType InEvent, 
 	int32_t iKeyRangeCnt = 0, j;
 	std::pair<KeyCodeMap::iterator, KeyCodeMap::iterator> KeyRanges[iKeyRangeMax];
 	KeyRanges[iKeyRangeCnt++] = KeysByCode.equal_range(InKey);
+#ifdef USE_SDL_FOR_GAMEPAD
+	const bool standardMenu = (InScope & (KEYSCOPE_Gui | KEYSCOPE_FullSMenu)) && Key_IsGamepad(InKey.Key) &&
+		Application.pGamePadControl && Application.pGamePadControl->UsesStandardLayout(Key_GetGamepad(InKey.Key));
+#else
+	constexpr bool standardMenu = false;
+#endif
 	if (Key_IsGamepadButton(InKey.Key))
 	{
 		uint8_t byGamepad = Key_GetGamepad(InKey.Key);
@@ -722,12 +736,22 @@ bool C4KeyboardInput::DoInput(const C4KeyCodeEx &InKey, C4KeyEventType InEvent, 
 		if (byBtnIndex % 2) KeyRanges[iKeyRangeCnt++] = KeysByCode.equal_range(C4KeyCodeEx(KEY_Gamepad(byGamepad, KEY_JOY_AnyEvenButton)));
 		else KeyRanges[iKeyRangeCnt++] = KeysByCode.equal_range(C4KeyCodeEx(KEY_Gamepad(byGamepad, KEY_JOY_AnyOddButton)));
 		// high/low button events
-		if (byBtnIndex < 4) KeyRanges[iKeyRangeCnt++] = KeysByCode.equal_range(C4KeyCodeEx(KEY_Gamepad(byGamepad, KEY_JOY_AnyLowButton)));
-		else KeyRanges[iKeyRangeCnt++] = KeysByCode.equal_range(C4KeyCodeEx(KEY_Gamepad(byGamepad, KEY_JOY_AnyHighButton)));
+		if (standardMenu)
+		{
+#ifdef USE_SDL_FOR_GAMEPAD
+			if (byBtnIndex == SDL_CONTROLLER_BUTTON_A) KeyRanges[iKeyRangeCnt++] = KeysByCode.equal_range(KEY_Gamepad(byGamepad, KEY_JOY_AnyLowButton));
+			if (byBtnIndex == SDL_CONTROLLER_BUTTON_B) KeyRanges[iKeyRangeCnt++] = KeysByCode.equal_range(KEY_Gamepad(byGamepad, KEY_JOY_AnyHighButton));
+#endif
+		}
+		else
+		{
+			const auto group = byBtnIndex < 4 ? KEY_JOY_AnyLowButton : KEY_JOY_AnyHighButton;
+			KeyRanges[iKeyRangeCnt++] = KeysByCode.equal_range(KEY_Gamepad(byGamepad, group));
+		}
 		// "any gamepad button"-event
 		KeyRanges[iKeyRangeCnt++] = KeysByCode.equal_range(C4KeyCodeEx(KEY_Gamepad(byGamepad, KEY_JOY_AnyButton)));
 	}
-	else if (Key_IsGamepadAxis(InKey.Key))
+	else if (Key_IsGamepadAxis(InKey.Key) && (!standardMenu || Key_GetGamepadAxisIndex(InKey.Key) < 2))
 	{
 		// xy-axis-events for all even/odd axises
 		uint8_t byGamepad = Key_GetGamepad         (InKey.Key);

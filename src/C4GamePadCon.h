@@ -29,12 +29,11 @@
 #ifdef USE_SDL_FOR_GAMEPAD
 #include <C4KeyboardInput.h>
 #include <StdSdlSubSystem.h>
+#include <functional>
+#include <map>
+#include <memory>
 #include <optional>
-#include <set>
 #endif
-
-struct _SDL_Joystick;
-typedef struct _SDL_Joystick SDL_Joystick;
 
 union SDL_Event;
 typedef union SDL_Event SDL_Event;
@@ -98,11 +97,36 @@ public:
 #elif defined(USE_SDL_FOR_GAMEPAD)
 
 public:
-	void FeedEvent(SDL_Event &e);
+	void FeedEvent(const SDL_Event &event);
+	const char *GetDeviceName(int slot) const;
+	bool UsesStandardLayout(int slot) const;
+	const char *GetButtonName(C4KeyCode key) const;
+	void CaptureDevice(std::function<void(SDL_JoystickID)> callback);
+	void AssignDevice(SDL_JoystickID id, int slot);
+	void ReleaseSlot(int slot);
 
 private:
-	std::optional<StdSdlSubSystem> sdlJoystickSubSys;
-	std::set<C4KeyCode> PressedAxis;
+	struct Device
+	{
+		std::unique_ptr<SDL_GameController, decltype(&SDL_GameControllerClose)> controller{nullptr, SDL_GameControllerClose};
+		std::unique_ptr<SDL_Joystick, decltype(&SDL_JoystickClose)> joystick{nullptr, SDL_JoystickClose};
+		std::string identity;
+		std::string name;
+		int slot = -1;
+		// A stick and the D-pad may both hold the same logical direction.
+		std::map<uint8_t, unsigned> held;
+	};
+
+	StdSdlSubSystem controllerSubsystem;
+	std::map<SDL_JoystickID, Device> devices;
+	std::function<void(SDL_JoystickID)> capture;
+	std::optional<std::pair<SDL_JoystickID, uint8_t>> captureButton;
+
+	void AddDevice(int index);
+	void FillSlots();
+	Device *FindSlot(int slot);
+	void SetKey(SDL_JoystickID id, uint8_t key, bool down, unsigned source = 1);
+	void Axis(SDL_JoystickID id, uint8_t axis, int value);
 
 #endif
 
@@ -124,7 +148,4 @@ public:
 	C4GamePadOpener(int iGamePad);
 	~C4GamePadOpener();
 	void SetGamePad(int iNewGamePad);
-#ifdef USE_SDL_FOR_GAMEPAD
-	SDL_Joystick *Joy;
-#endif
 };

@@ -421,12 +421,17 @@ void C4FullScreen::HandleMessage(SDL_Event &e)
 		Game.GraphicsSystem.MouseMove(button, e.button.x * scale, e.button.y * scale, Application.GetModifiers(), nullptr);
 		break;
 	}
+	case SDL_JOYDEVICEADDED:
+	case SDL_JOYDEVICEREMOVED:
+	case SDL_CONTROLLERAXISMOTION:
+	case SDL_CONTROLLERBUTTONDOWN:
+	case SDL_CONTROLLERBUTTONUP:
 	case SDL_JOYAXISMOTION:
 	case SDL_JOYHATMOTION:
 	case SDL_JOYBALLMOTION:
 	case SDL_JOYBUTTONDOWN:
 	case SDL_JOYBUTTONUP:
-		Application.pGamePadControl->FeedEvent(e);
+		if (Application.pGamePadControl) Application.pGamePadControl->FeedEvent(e);
 		break;
 	case SDL_WINDOWEVENT:
 		switch (e.window.event)
