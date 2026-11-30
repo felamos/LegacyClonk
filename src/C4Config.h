@@ -142,6 +142,7 @@ public:
 	int32_t UpperBoard;
 	bool ShowClock;
 	int32_t ResX, ResY;
+	bool AutoResolution;
 	int32_t Scale;
 	bool ShowCrewNames; // show player name above clonks?
 	bool ShowCrewCNames; // show clonk names above clonks?
@@ -159,7 +160,7 @@ public:
 	int32_t Gamma1, Gamma2, Gamma3; // gamma ramps
 	uint32_t RenderInactive; // draw viewports even if inactive. 1 = Fullscreen, 2 = EM, 1 | 2 = both
 	bool DisableGamma;
-	int32_t Monitor; // monitor index to play on
+	int32_t Monitor; // display index to play on
 	bool FireParticles; // draw extended fire particles if enabled (defualt on)
 	int32_t MaxRefreshDelay; // minimum time after which graphics should be refreshed (ms)
 	bool AutoFrameSkip; // if true, gfx frames are skipped when they would slow down the game

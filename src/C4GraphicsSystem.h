@@ -25,6 +25,7 @@
 #include <C4Cooldown.h>
 
 #include <memory>
+#include <chrono>
 #include <vector>
 
 class C4Game;
@@ -89,6 +90,9 @@ protected:
 	C4RectList BackgroundAreas; // rectangles covering background without viewports in fullscreen
 	char FlashMessageText[C4MaxTitle + 1];
 	int32_t FlashMessageTime, FlashMessageX, FlashMessageY;
+	std::chrono::steady_clock::time_point renderFpsSampleStart{};
+	uint32_t renderedFramesSinceSample{0};
+	uint32_t renderFramesPerSecond{0};
 	void DrawHelp();
 	void DrawFlashMessage();
 	void DrawHoldMessages();

@@ -689,6 +689,7 @@ struct
 } static constexpr DisplayModes[]
 {
 	{C4ResStrTableKey::IDS_MSG_FULLSCREEN, DisplayMode::Fullscreen},
+	{C4ResStrTableKey::IDS_MSG_BORDERLESS, DisplayMode::Borderless},
 	{C4ResStrTableKey::IDS_MSG_WINDOW, DisplayMode::Window}
 };
 
@@ -896,7 +897,7 @@ C4StartupOptionsDlg::C4StartupOptionsDlg() : C4StartupDlg(LoadResStrNoAmp(C4ResS
 	pUseFont->GetTextExtent(sDisplayModeStr.getData(), w, q, true);
 	pLbl = new C4GUI::Label(sDisplayModeStr.getData(), caDisplayModeRow.GetFromLeft(w + C4GUI_DefDlgSmallIndent), ALeft, C4StartupFontClr, pUseFont, false);
 	pGroupDisplaySettings->AddElement(pLbl);
-	pDisplayModeCombo = new C4GUI::ComboBox(caDisplayModeRow.GetAll());
+	pDisplayModeCombo = new C4GUI::ComboBox(caDisplayModeRow.GetFromLeft(caDisplayModeRow.GetInnerWidth() / 2));
 	pDisplayModeCombo->SetComboCB(new C4GUI::ComboBox_FillCallback<C4StartupOptionsDlg>(this, &C4StartupOptionsDlg::OnDisplayModeComboFill, &C4StartupOptionsDlg::OnDisplayModeComboSelChange));
 	pDisplayModeCombo->SetColors(C4StartupFontClr, C4StartupEditBGColor, C4StartupEditBorderColor);
 	pDisplayModeCombo->SetFont(pUseFont);
@@ -911,7 +912,43 @@ C4StartupOptionsDlg::C4StartupOptionsDlg() : C4StartupDlg(LoadResStrNoAmp(C4ResS
 		}
 	}
 
-	C4GUI::ComponentAligner caScaleRow(caDisplaySettings.GetGridCell(0, 1, 1, 2, -1, iEdit2Hgt, true), 0, 0, false);
+	StdStrBuf sMonitorStr; sMonitorStr.Copy(LoadResStr(C4ResStrTableKey::IDS_CTL_MONITOR)); sMonitorStr.AppendChar(':');
+	pUseFont->GetTextExtent(sMonitorStr.getData(), w, q, true);
+	pGroupDisplaySettings->AddElement(new C4GUI::Label(sMonitorStr.getData(), caDisplayModeRow.GetFromLeft(w + C4GUI_DefDlgSmallIndent), ALeft, C4StartupFontClr, pUseFont, false));
+	pMonitorCombo = new C4GUI::ComboBox(caDisplayModeRow.GetAll());
+	pMonitorCombo->SetComboCB(new C4GUI::ComboBox_FillCallback<C4StartupOptionsDlg>(this, &C4StartupOptionsDlg::OnMonitorComboFill, &C4StartupOptionsDlg::OnMonitorComboSelChange));
+	pMonitorCombo->SetColors(C4StartupFontClr, C4StartupEditBGColor, C4StartupEditBorderColor);
+	pMonitorCombo->SetFont(pUseFont);
+	pMonitorCombo->SetDecoration(&(C4Startup::Get()->Graphics.fctContext));
+	pGroupDisplaySettings->AddElement(pMonitorCombo);
+	const auto monitorCount = Application.pWindow ? Application.pWindow->GetMonitorCount() : 0;
+	if (Config.Graphics.Monitor < 0 || static_cast<unsigned int>(Config.Graphics.Monitor) >= monitorCount)
+		Config.Graphics.Monitor = 0;
+	const auto monitorName = Application.pWindow ? Application.pWindow->GetMonitorName(Config.Graphics.Monitor) : std::string{};
+	pMonitorCombo->SetText(monitorName.empty() ? "Display 1" : monitorName.c_str());
+	if (monitorCount <= 1) pMonitorCombo->SetReadOnly(true);
+
+	C4GUI::ComponentAligner caResolutionRow(caDisplaySettings.GetGridCell(0, 1, 1, 2, -1, C4GUI::ComboBox::GetDefaultHeight(), true), 0, 0, false);
+	StdStrBuf sResolutionStr; sResolutionStr.Copy(LoadResStr(C4ResStrTableKey::IDS_CTL_RESOLUTION)); sResolutionStr.AppendChar(':');
+	pUseFont->GetTextExtent(sResolutionStr.getData(), w, q, true);
+	pGroupDisplaySettings->AddElement(new C4GUI::Label(sResolutionStr.getData(), caResolutionRow.GetFromLeft(w + C4GUI_DefDlgSmallIndent), ALeft, C4StartupFontClr, pUseFont, false));
+	const int32_t resolutionComboWidth = std::min<int32_t>(150, caResolutionRow.GetInnerWidth() / 2);
+	pResolutionCombo = new C4GUI::ComboBox(caResolutionRow.GetFromLeft(resolutionComboWidth));
+	pResolutionCombo->SetComboCB(new C4GUI::ComboBox_FillCallback<C4StartupOptionsDlg>(this, &C4StartupOptionsDlg::OnResolutionComboFill, &C4StartupOptionsDlg::OnResolutionComboSelChange));
+	pResolutionCombo->SetColors(C4StartupFontClr, C4StartupEditBGColor, C4StartupEditBorderColor);
+	pResolutionCombo->SetFont(pUseFont);
+	pResolutionCombo->SetDecoration(&(C4Startup::Get()->Graphics.fctContext));
+	pResolutionCombo->SetToolTip(LoadResStr(C4ResStrTableKey::IDS_MSG_RESOLUTION_DESC));
+	pGroupDisplaySettings->AddElement(pResolutionCombo);
+	pAutoResolutionCheck = new C4GUI::CheckBox(caResolutionRow.GetAll(), LoadResStr(C4ResStrTableKey::IDS_CTL_AUTORESOLUTION), Config.Graphics.AutoResolution);
+	pAutoResolutionCheck->SetOnChecked(new C4GUI::CallbackHandler<C4StartupOptionsDlg>(this, &C4StartupOptionsDlg::OnAutoResolutionChange));
+	pAutoResolutionCheck->SetToolTip(LoadResStr(C4ResStrTableKey::IDS_DESC_AUTORESOLUTION));
+	pAutoResolutionCheck->SetFont(pUseFont, C4StartupFontClr, C4StartupFontClrDisabled);
+	pGroupDisplaySettings->AddElement(pAutoResolutionCheck);
+	pResolutionCombo->SetReadOnly(false);
+	pResolutionCombo->SetText(std::format("{} x {}", Config.Graphics.ResX, Config.Graphics.ResY).c_str());
+
+	C4GUI::ComponentAligner caScaleRow(caDisplaySettings.GetGridCell(0, 1, 2, 3, -1, iEdit2Hgt, true), 0, 0, false);
 
 	StdStrBuf sScaleStr; sScaleStr.Copy(LoadResStr(C4ResStrTableKey::IDS_CTL_GRAPHICSSCALE)); sScaleStr.AppendChar(':');
 	pUseFont->GetTextExtent(sScaleStr.getData(), w, q, true);
@@ -947,13 +984,17 @@ C4StartupOptionsDlg::C4StartupOptionsDlg() : C4StartupDlg(LoadResStrNoAmp(C4ResS
 	OnScaleSliderChanged(Config.Graphics.Scale - minScale);
 ;
 	// --subgroup options
-	int32_t iNumGfxOptions = 5, iOpt = 0;
+	int32_t iNumGfxOptions = 6, iOpt = 0;
 	C4GUI::GroupBox *pGroupOptions = new C4GUI::GroupBox(caSheetGraphics.GetGridCell(0, 2, 1, 3));
 	pGroupOptions->SetTitle(LoadResStrNoAmp(C4ResStrTableKey::IDS_DLG_OPTIONS).c_str());
 	pGroupOptions->SetFont(pUseFont);
 	pGroupOptions->SetColors(C4StartupEditBorderColor, C4StartupFontClr);
 	pSheetGraphics->AddElement(pGroupOptions);
 	C4GUI::ComponentAligner caGroupOptions(pGroupOptions->GetClientRect(), iIndentX1, iIndentY2, true);
+	// Show FPS overlay
+	pCheck = new BoolConfig(caGroupOptions.GetGridCell(0, 1, iOpt++, iNumGfxOptions, -1, iCheckHgt, true), LoadResStr(C4ResStrTableKey::IDS_CTL_SHOWFPS), &Config.General.FPS);
+	pCheck->SetFont(pUseFont, C4StartupFontClr, C4StartupFontClrDisabled);
+	pGroupOptions->AddElement(pCheck);
 	// add new crew portraits
 	pCheck = new BoolConfig(caGroupOptions.GetGridCell(0, 1, iOpt++, iNumGfxOptions, -1, iCheckHgt, true), LoadResStr(C4ResStrTableKey::IDS_MSG_ADDPORTRAITS), &Config.Graphics.AddNewCrewPortraits);
 	pCheck->SetToolTip(LoadResStr(C4ResStrTableKey::IDS_MSG_ADDPORTRAITS_DESC));
@@ -1406,8 +1447,122 @@ bool C4StartupOptionsDlg::OnDisplayModeComboSelChange(C4GUI::ComboBox *pForCombo
 {
 	Config.Graphics.UseDisplayMode = static_cast<DisplayMode>(idNewSelection);
 	Application.SetDisplayMode(Config.Graphics.UseDisplayMode);
+	if (Config.Graphics.UseDisplayMode != DisplayMode::Window)
+	{
+		Config.Graphics.AutoResolution = false;
+		pAutoResolutionCheck->SetChecked(false);
+	}
 	RecreateDialog(true);
 	return true;
+}
+
+void C4StartupOptionsDlg::OnMonitorComboFill(C4GUI::ComboBox_FillCB *pFiller)
+{
+	if (!Application.pWindow) return;
+	const auto count = Application.pWindow->GetMonitorCount();
+	for (unsigned int index = 0; index < count; ++index)
+	{
+		const auto name = Application.pWindow->GetMonitorName(index);
+		const auto label = name.empty() ? std::format("Display {}", index + 1) : name;
+		pFiller->AddEntry(label.c_str(), static_cast<int32_t>(index));
+	}
+}
+
+bool C4StartupOptionsDlg::OnMonitorComboSelChange(C4GUI::ComboBox *, const int32_t idNewSelection)
+{
+	if (idNewSelection < 0) return true;
+	Config.Graphics.Monitor = idNewSelection;
+	if (Application.pWindow && Application.pWindow->SetMonitor(static_cast<unsigned int>(idNewSelection)) &&
+		Config.Graphics.AutoResolution && Config.Graphics.UseDisplayMode == DisplayMode::Window)
+		ApplyAutoResolution();
+	return true;
+}
+
+void C4StartupOptionsDlg::OnResolutionComboFill(C4GUI::ComboBox_FillCB *pFiller)
+{
+	static constexpr std::pair<int32_t, int32_t> resolutions[] = {
+		{640, 480}, {800, 600}, {1024, 768}, {1280, 720}, {1280, 800},
+		{1366, 768}, {1440, 900}, {1600, 900}, {1920, 1080}, {2560, 1440}, {3840, 2160}
+	};
+	pFiller->ClearEntries();
+	auto addResolution = [&](int32_t width, int32_t height)
+	{
+		const uint32_t id = (static_cast<uint32_t>(height) << 16) | static_cast<uint32_t>(width);
+		const auto text = std::format("{} x {}", width, height);
+		if (!pFiller->FindEntry(text.c_str())) pFiller->AddEntry(text.c_str(), static_cast<int32_t>(id));
+	};
+	for (const auto &[width, height] : resolutions)
+		addResolution(width, height);
+	addResolution(Config.Graphics.ResX, Config.Graphics.ResY);
+}
+
+bool C4StartupOptionsDlg::OnResolutionComboSelChange(C4GUI::ComboBox *, int32_t idNewSelection)
+{
+	const auto encoded = static_cast<uint32_t>(idNewSelection);
+	const int32_t newWidth = static_cast<int32_t>(encoded & 0xffff);
+	const int32_t newHeight = static_cast<int32_t>((encoded >> 16) & 0xffff);
+	if (newWidth < 1 || newHeight < 1 || (newWidth == Config.Graphics.ResX && newHeight == Config.Graphics.ResY)) return true;
+
+	const int32_t oldWidth = Config.Graphics.ResX, oldHeight = Config.Graphics.ResY;
+	const bool oldAutoResolution = Config.Graphics.AutoResolution;
+	Config.Graphics.AutoResolution = false;
+	const auto scale = Application.GetScale();
+	Application.SetResolution(static_cast<int32_t>(newWidth * scale), static_cast<int32_t>(newHeight * scale));
+	if (Config.Graphics.UseDisplayMode == DisplayMode::Window)
+		Application.pWindow->SetSize(static_cast<unsigned int>(newWidth * scale), static_cast<unsigned int>(newHeight * scale));
+#if defined(USE_SDL_MAINLOOP)
+	else if (Config.Graphics.UseDisplayMode == DisplayMode::Fullscreen)
+		Application.pWindow->SetSize(static_cast<unsigned int>(newWidth * scale), static_cast<unsigned int>(newHeight * scale));
+#endif
+
+	// Recreate the options page at the selected size, then require confirmation
+	// so an unusable window size can be rolled back automatically.
+	FadeOut(true);
+	const int32_t activePage = pOptionsTabular->GetActiveSheetIndex();
+	std::unique_ptr<C4StartupOptionsDlg> newDialog{new C4StartupOptionsDlg};
+	newDialog->FadeIn(Game.pGUI);
+	newDialog->pOptionsTabular->SelectSheet(activePage, false);
+	newDialog->fCanGoBack = false;
+	if (!GetScreen()->ShowModalDlg(new ResChangeConfirmDlg, true))
+	{
+		Config.Graphics.AutoResolution = oldAutoResolution;
+		if (C4GUI::IsGUIValid())
+		{
+			Application.SetResolution(static_cast<int32_t>(oldWidth * scale), static_cast<int32_t>(oldHeight * scale));
+			if (Config.Graphics.UseDisplayMode == DisplayMode::Window)
+				Application.pWindow->SetSize(static_cast<unsigned int>(oldWidth * scale), static_cast<unsigned int>(oldHeight * scale));
+#if defined(USE_SDL_MAINLOOP)
+			else if (Config.Graphics.UseDisplayMode == DisplayMode::Fullscreen)
+				Application.pWindow->SetSize(static_cast<unsigned int>(oldWidth * scale), static_cast<unsigned int>(oldHeight * scale));
+#endif
+		}
+		else
+		{
+			Config.Graphics.ResX = oldWidth;
+			Config.Graphics.ResY = oldHeight;
+		}
+	}
+	RecreateDialog(false);
+	return true;
+}
+
+void C4StartupOptionsDlg::OnAutoResolutionChange(C4GUI::Element *pCheckBox)
+{
+	Config.Graphics.AutoResolution = static_cast<C4GUI::CheckBox *>(pCheckBox)->GetChecked();
+	if (Config.Graphics.AutoResolution) ApplyAutoResolution();
+	RecreateDialog(true);
+}
+
+void C4StartupOptionsDlg::ApplyAutoResolution()
+{
+	if (Config.Graphics.UseDisplayMode != DisplayMode::Window || !Application.pWindow) return;
+	unsigned int desktopWidth, desktopHeight;
+	const auto scale = Application.GetScale();
+	if (scale <= 0 || !Application.pWindow->GetDesktopSize(desktopWidth, desktopHeight)) return;
+	const int32_t width = static_cast<int32_t>((desktopWidth * 9 / 10) / scale);
+	const int32_t height = static_cast<int32_t>((desktopHeight * 9 / 10) / scale);
+	Application.SetResolution(static_cast<int32_t>(width * scale), static_cast<int32_t>(height * scale));
+	Application.pWindow->SetSize(static_cast<unsigned int>(width * scale), static_cast<unsigned int>(height * scale));
 }
 
 void C4StartupOptionsDlg::RecreateDialog(bool fFade)

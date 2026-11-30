@@ -251,6 +251,19 @@ bool CStdWindow::GetSize(C4Rect &rect)
 	return true;
 }
 
+bool CStdWindow::GetDesktopSize(unsigned int &width, unsigned int &height) const
+{
+#ifdef USE_X11
+	const int screen = DefaultScreen(dpy);
+	width = static_cast<unsigned int>(DisplayWidth(dpy, screen));
+	height = static_cast<unsigned int>(DisplayHeight(dpy, screen));
+	return width > 0 && height > 0;
+#else
+	width = height = 0;
+	return false;
+#endif
+}
+
 void CStdWindow::SetSize(const unsigned int X, const unsigned int Y)
 {
 #ifdef USE_X11
@@ -313,7 +326,7 @@ void CStdWindow::HandleMessage(XEvent &event)
 void CStdWindow::SetDisplayMode(const DisplayMode mode)
 {
 #ifdef USE_X11
-	const auto fullscreen = mode == DisplayMode::Fullscreen;
+	const auto fullscreen = mode != DisplayMode::Window;
 
 	static Atom atoms[4];
 	static const char *names[] = {"_NET_WM_STATE", "_NET_WM_STATE_FULLSCREEN", "_NET_WM_MAXIMIZED_VERT", "_NET_WM_MAXIMIZED_HORZ"};
@@ -329,7 +342,29 @@ void CStdWindow::SetDisplayMode(const DisplayMode mode)
 	e.xclient.data.l[3] = 1; // source indication
 	e.xclient.data.l[4] = 0;
 	XSendEvent(dpy, DefaultRootWindow(dpy), false, SubstructureNotifyMask | SubstructureRedirectMask, &e);
+	displayMode = mode;
 #endif
+}
+
+unsigned int CStdWindow::GetMonitorCount() const
+{
+	// X11 exposes a virtual screen here; physical monitor enumeration requires
+	// optional RandR/Xinerama extensions that are not part of this backend.
+	return dpy ? 1u : 0u;
+}
+
+std::string CStdWindow::GetMonitorName(const unsigned int index) const
+{
+	if (index != 0 || !dpy) return {};
+	return "Display 1";
+}
+
+bool CStdWindow::SetMonitor(const unsigned int index)
+{
+	if (index != 0 || !dpy) return false;
+	XMoveWindow(dpy, wnd, 0, 0);
+	XFlush(dpy);
+	return true;
 }
 
 void CStdWindow::SetProgress(uint32_t) {} // stub

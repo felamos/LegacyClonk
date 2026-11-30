@@ -151,6 +151,7 @@ void C4ConfigGraphics::CompileFunc(StdCompiler *pComp)
 {
 	pComp->Value(mkNamingAdapt(ResX,                 "ResolutionX",          800,   false, true));
 	pComp->Value(mkNamingAdapt(ResY,                 "ResolutionY",          600,   false, true));
+	pComp->Value(mkNamingAdapt(AutoResolution,       "AutoResolution",        true,  false, true));
 	pComp->Value(mkNamingAdapt(Scale,                "Scale",                100,   false, true));
 	pComp->Default("ShowAllResolutions");
 	pComp->Value(mkNamingAdapt(SplitscreenDividers,  "SplitscreenDividers",  1));
@@ -192,9 +193,9 @@ void C4ConfigGraphics::CompileFunc(StdCompiler *pComp)
 	pComp->Default("Currency");
 	pComp->Value(mkNamingAdapt(RenderInactive,       "RenderInactive",       Console));
 	pComp->Value(mkNamingAdapt(DisableGamma,         "DisableGamma",         false, false, true));
-	pComp->Value(mkNamingAdapt(Monitor,              "Monitor",              0)); // 0 = D3DADAPTER_DEFAULT
+	pComp->Value(mkNamingAdapt(Monitor,              "Monitor",              0));
 	pComp->Value(mkNamingAdapt(FireParticles,        "FireParticles",        true,  false, true));
-	pComp->Value(mkNamingAdapt(MaxRefreshDelay,      "MaxRefreshDelay",      30));
+	pComp->Value(mkNamingAdapt(MaxRefreshDelay,      "MaxRefreshDelay",      16));
 	pComp->Value(mkNamingAdapt(Shader,               "Shader",               false, false, true));
 	pComp->Value(mkNamingAdapt(AutoFrameSkip,        "AutoFrameSkip",        true,  false, true));
 	pComp->Value(mkNamingAdapt(CacheTexturesInRAM,   "CacheTexturesInRAM",   100));
@@ -202,6 +203,7 @@ void C4ConfigGraphics::CompileFunc(StdCompiler *pComp)
 	StdEnumEntry<DisplayMode> DisplayModes[] =
 	{
 		{"Fullscreen", DisplayMode::Fullscreen},
+		{"Borderless", DisplayMode::Borderless},
 		{"Window", DisplayMode::Window}
 	};
 	pComp->Value(mkNamingAdapt(mkEnumAdaptT<int>(UseDisplayMode, DisplayModes), "DisplayMode", DisplayMode::Fullscreen, false, true));

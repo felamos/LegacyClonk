@@ -39,6 +39,7 @@
 #endif
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <stdexcept>
 
@@ -112,6 +113,15 @@ bool C4GraphicsSystem::StartDrawing()
 void C4GraphicsSystem::FinishDrawing()
 {
 	if (Application.isFullScreen) Application.DDraw->PageFlip();
+	++renderedFramesSinceSample;
+	const auto now = std::chrono::steady_clock::now();
+	const auto elapsed = now - renderFpsSampleStart;
+	if (elapsed >= std::chrono::seconds{1})
+	{
+		renderFramesPerSecond = static_cast<uint32_t>(std::lround(renderedFramesSinceSample / std::chrono::duration<double>(elapsed).count()));
+		renderedFramesSinceSample = 0;
+		renderFpsSampleStart = now;
+	}
 }
 
 void C4GraphicsSystem::Execute()
@@ -186,6 +196,16 @@ void C4GraphicsSystem::Execute()
 	if (Game.pGUI && C4GUI::IsActive())
 	{
 		Game.pGUI->Render(false);
+	}
+
+	// Keep the FPS counter visible even when the upper board is hidden or the
+	// game is running in a window.
+	if (Config.General.FPS && Application.DDraw && Application.DDraw->lpBack)
+	{
+		const auto fpsText = std::format("Render {} FPS | Sim {} TPS", renderFramesPerSecond, Game.FPS);
+		const auto textWidth = Game.GraphicsResource.FontRegular.GetTextWidth(fpsText.c_str());
+		Application.DDraw->TextOut(fpsText.c_str(), Game.GraphicsResource.FontRegular, 1.0, Application.DDraw->lpBack,
+			Application.DDraw->lpBack->Wdt - textWidth - 10, 10, 0xFFFFFFFF);
 	}
 
 	// Palette update
@@ -280,6 +300,9 @@ void C4GraphicsSystem::Default()
 	}
 	fSetGamma = false;
 	pLoaderScreen = nullptr;
+	renderFpsSampleStart = std::chrono::steady_clock::now();
+	renderedFramesSinceSample = 0;
+	renderFramesPerSecond = 0;
 }
 
 void C4GraphicsSystem::DrawFullscreenBackground()

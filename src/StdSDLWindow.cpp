@@ -27,6 +27,8 @@
 #include <StdBuf.h>
 
 #include <stdexcept>
+#include <algorithm>
+#include <format>
 
 namespace
 {
@@ -77,6 +79,51 @@ bool CStdWindow::GetSize(C4Rect &rect)
 	return true;
 }
 
+bool CStdWindow::GetDesktopSize(unsigned int &width, unsigned int &height) const
+{
+	const int display = SDL_GetWindowDisplayIndex(sdlWindow);
+	if (display < 0) return false;
+	SDL_DisplayMode mode{};
+	if (SDL_GetDesktopDisplayMode(display, &mode) != 0) return false;
+	width = static_cast<unsigned int>(mode.w);
+	height = static_cast<unsigned int>(mode.h);
+	return width > 0 && height > 0;
+}
+
+unsigned int CStdWindow::GetMonitorCount() const
+{
+	const int count = SDL_GetNumVideoDisplays();
+	return count > 0 ? static_cast<unsigned int>(count) : 0;
+}
+
+std::string CStdWindow::GetMonitorName(const unsigned int index) const
+{
+	const int count = SDL_GetNumVideoDisplays();
+	if (index >= static_cast<unsigned int>(std::max(count, 0))) return {};
+	const char *name = SDL_GetDisplayName(static_cast<int>(index));
+	return name ? name : std::format("Display {}", index + 1);
+}
+
+bool CStdWindow::SetMonitor(const unsigned int index)
+{
+	const int count = SDL_GetNumVideoDisplays();
+	if (index >= static_cast<unsigned int>(std::max(count, 0))) return false;
+	SDL_Rect bounds{};
+	if (SDL_GetDisplayBounds(static_cast<int>(index), &bounds) != 0) return false;
+	int windowWidth = 0, windowHeight = 0;
+	SDL_GetWindowSize(sdlWindow, &windowWidth, &windowHeight);
+
+	const auto mode = displayMode;
+	if (mode != DisplayMode::Window)
+		ThrowIfFailed("SDL_SetWindowFullscreen", SDL_SetWindowFullscreen(sdlWindow, 0) != 0);
+	SDL_SetWindowPosition(sdlWindow, bounds.x + (bounds.w - windowWidth) / 2, bounds.y + (bounds.h - windowHeight) / 2);
+	if (mode == DisplayMode::Fullscreen)
+		ThrowIfFailed("SDL_SetWindowFullscreen", SDL_SetWindowFullscreen(sdlWindow, SDL_WINDOW_FULLSCREEN) != 0);
+	else if (mode == DisplayMode::Borderless)
+		ThrowIfFailed("SDL_SetWindowFullscreen", SDL_SetWindowFullscreen(sdlWindow, SDL_WINDOW_FULLSCREEN_DESKTOP) != 0);
+	return true;
+}
+
 void CStdWindow::SetSize(const unsigned int X, const unsigned int Y)
 {
 	const auto scale = GetInputScale();
@@ -101,11 +148,15 @@ void CStdWindow::SetDisplayMode(const DisplayMode mode)
 {
 	if (mode == DisplayMode::Fullscreen)
 	{
+		ThrowIfFailed("SDL_SetWindowFullscreen", SDL_SetWindowFullscreen(sdlWindow, SDL_WINDOW_FULLSCREEN) != 0);
+	}
+	else if (mode == DisplayMode::Borderless)
+	{
 		ThrowIfFailed("SDL_SetWindowFullscreen", SDL_SetWindowFullscreen(sdlWindow, SDL_WINDOW_FULLSCREEN_DESKTOP) != 0);
 	}
 	else
 	{
-		if (displayMode == DisplayMode::Fullscreen)
+		if (displayMode != DisplayMode::Window)
 		{
 			const auto currentDisplay = SDL_GetWindowDisplayIndex(sdlWindow);
 			ThrowIfFailed("SDL_GetWindowDisplayIndex", currentDisplay < 0);

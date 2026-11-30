@@ -26,6 +26,7 @@
 #include <StdBuf.h>
 
 #include <tuple>
+#include <string>
 
 #ifdef _WIN32
 #include "C4Com.h"
@@ -46,6 +47,7 @@ union SDL_Event;
 enum class DisplayMode
 {
 	Fullscreen,
+	Borderless,
 	Window
 };
 
@@ -65,6 +67,10 @@ public:
 	void StorePosition();
 	void RestorePosition();
 	bool GetSize(C4Rect &rect);
+	bool GetDesktopSize(unsigned int &width, unsigned int &height) const;
+	unsigned int GetMonitorCount() const;
+	std::string GetMonitorName(unsigned int index) const;
+	bool SetMonitor(unsigned int index);
 
 #ifdef _WIN32
 	virtual
@@ -77,6 +83,7 @@ public:
 
 protected:
 	virtual void Sec1Timer() {}
+	DisplayMode displayMode{DisplayMode::Window};
 
 #ifdef _WIN32
 
@@ -132,7 +139,6 @@ public:
 private:
 	int width, height;
 	CStdApp *app;
-	DisplayMode displayMode;
 
 protected:
 	SDL_Window *sdlWindow;

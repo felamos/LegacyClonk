@@ -58,8 +58,6 @@ C4Application::~C4Application()
 {
 	// clear gamepad
 	delete pGamePadControl;
-	// flush loggers
-	spdlog::apply_all([](const auto &logger) { logger->flush(); });
 	// Launch editor
 	if (launchEditor)
 	{
@@ -179,6 +177,18 @@ void C4Application::DoInit()
 			Clear(); return;
 		}
 		pWindow = &FullScreen;
+		pWindow->SetMonitor(static_cast<unsigned int>(std::max(Config.Graphics.Monitor, 0)));
+		if (Config.Graphics.AutoResolution && Config.Graphics.UseDisplayMode == DisplayMode::Window)
+		{
+			unsigned int desktopWidth, desktopHeight;
+			const auto scale = GetScale();
+			if (scale > 0 && pWindow->GetDesktopSize(desktopWidth, desktopHeight))
+			{
+				// Leave room around the window and for the window frame/title bar.
+				Config.Graphics.ResX = static_cast<int32_t>((desktopWidth * 9 / 10) / scale);
+				Config.Graphics.ResY = static_cast<int32_t>((desktopHeight * 9 / 10) / scale);
+			}
+		}
 		pWindow->SetSize(static_cast<int32_t>(Config.Graphics.ResX * GetScale()), static_cast<int32_t>(Config.Graphics.ResY * GetScale()));
 		SetDisplayMode(Config.Graphics.UseDisplayMode);
 

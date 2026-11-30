@@ -76,6 +76,9 @@ private:
 	class C4GUI::Label *pLangInfoLabel;
 	class C4GUI::ComboBox *pFontFaceCombo, *pFontSizeCombo;
 	class C4GUI::ComboBox *pDisplayModeCombo;
+	class C4GUI::ComboBox *pMonitorCombo;
+	class C4GUI::ComboBox *pResolutionCombo;
+	class C4GUI::CheckBox *pAutoResolutionCheck;
 
 	void OnLangComboFill(C4GUI::ComboBox_FillCB *pFiller);
 	bool OnLangComboSelChange(C4GUI::ComboBox *pForCombo, int32_t idNewSelection);
@@ -91,6 +94,12 @@ private:
 	void OnAdvancedConfigBtn(C4GUI::Control *btn);
 	void OnDisplayModeComboFill(C4GUI::ComboBox_FillCB *pFiller);
 	bool OnDisplayModeComboSelChange(C4GUI::ComboBox *pForCombo, int32_t idNewSelection);
+	void OnMonitorComboFill(C4GUI::ComboBox_FillCB *pFiller);
+	bool OnMonitorComboSelChange(C4GUI::ComboBox *pForCombo, int32_t idNewSelection);
+	void OnResolutionComboFill(C4GUI::ComboBox_FillCB *pFiller);
+	bool OnResolutionComboSelChange(C4GUI::ComboBox *pForCombo, int32_t idNewSelection);
+	void OnAutoResolutionChange(C4GUI::Element *pCheckBox);
+	void ApplyAutoResolution();
 
 	// graphics tab
 private:

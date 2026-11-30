@@ -77,12 +77,6 @@ void C4UpperBoard::Draw(C4Facet &cgo)
 	// Clock
 	if (Config.Graphics.ShowClock)
 		Application.DDraw->TextOut(cTimeString2, Game.GraphicsResource.FontRegular, 1.0, cgo.Surface, Output.X + Output.Wdt - (iRightOff++) * TextWidth - 30, TextYPosition, 0xFFFFFFFF);
-	// FPS
-	if (Config.General.FPS)
-	{
-		FormatWithNull(cTimeString, "{} FPS", Game.FPS);
-		Application.DDraw->TextOut(cTimeString, Game.GraphicsResource.FontRegular, 1.0, cgo.Surface, Output.X + Output.Wdt - (iRightOff++) * TextWidth - 30, TextYPosition, 0xFFFFFFFF);
-	}
 	if (mode != Mini)
 	{
 		// Scenario title

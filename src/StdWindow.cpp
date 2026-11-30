@@ -28,8 +28,25 @@
 
 #include <mutex>
 #include <stdexcept>
+#include <format>
+#include <vector>
 
 #include <dwmapi.h>
+
+namespace
+{
+	std::vector<HMONITOR> EnumerateMonitors()
+	{
+		std::vector<HMONITOR> monitors;
+		EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR monitor, HDC, LPRECT, LPARAM data) -> BOOL
+		{
+			auto &items = *reinterpret_cast<std::vector<HMONITOR> *>(data);
+			items.push_back(monitor);
+			return TRUE;
+		}, reinterpret_cast<LPARAM>(&monitors));
+		return monitors;
+	}
+}
 
 #ifdef __MINGW32__
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
@@ -49,6 +66,8 @@ bool CStdWindow::Init(CStdApp *const app, const char *const title, const C4Rect 
 
 	// Create window
 	const auto [style, exStyle] = GetWindowStyle();
+	this->style = style;
+	this->styleEx = exStyle;
 	hWindow = CreateWindowEx(
 		exStyle,
 		windowClass.lpszClassName,
@@ -125,6 +144,57 @@ bool CStdWindow::GetSize(C4Rect &rect)
 	return true;
 }
 
+bool CStdWindow::GetDesktopSize(unsigned int &width, unsigned int &height) const
+{
+	const HMONITOR monitor = MonitorFromWindow(hWindow, MONITOR_DEFAULTTONEAREST);
+	MONITORINFO info{sizeof(info)};
+	if (!GetMonitorInfo(monitor, &info)) return false;
+	width = static_cast<unsigned int>(info.rcWork.right - info.rcWork.left);
+	height = static_cast<unsigned int>(info.rcWork.bottom - info.rcWork.top);
+	return width > 0 && height > 0;
+}
+
+unsigned int CStdWindow::GetMonitorCount() const
+{
+	return static_cast<unsigned int>(EnumerateMonitors().size());
+}
+
+std::string CStdWindow::GetMonitorName(const unsigned int index) const
+{
+	const auto monitors = EnumerateMonitors();
+	if (index >= monitors.size()) return {};
+	MONITORINFOEXA info{};
+	info.cbSize = sizeof(info);
+	if (!GetMonitorInfoA(monitors[index], &info)) return std::format("Display {}", index + 1);
+	return info.szDevice;
+}
+
+bool CStdWindow::SetMonitor(const unsigned int index)
+{
+	const auto monitors = EnumerateMonitors();
+	if (index >= monitors.size()) return false;
+	MONITORINFO info{};
+	info.cbSize = sizeof(info);
+	if (!GetMonitorInfo(monitors[index], &info)) return false;
+	RECT current{};
+	GetWindowRect(hWindow, &current);
+	int x, y, width = current.right - current.left, height = current.bottom - current.top;
+	if (displayMode != DisplayMode::Window)
+	{
+		x = info.rcMonitor.left;
+		y = info.rcMonitor.top;
+		width = info.rcMonitor.right - info.rcMonitor.left;
+		height = info.rcMonitor.bottom - info.rcMonitor.top;
+	}
+	else
+	{
+		x = info.rcWork.left + ((info.rcWork.right - info.rcWork.left) - width) / 2;
+		y = info.rcWork.top + ((info.rcWork.bottom - info.rcWork.top) - height) / 2;
+	}
+	SetWindowPos(hWindow, nullptr, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+	return true;
+}
+
 void CStdWindow::SetSize(unsigned int cx, unsigned int cy)
 {
 	if (!hWindow) return;
@@ -145,10 +215,10 @@ void CStdWindow::FlashWindow()
 
 void CStdWindow::SetDisplayMode(const DisplayMode mode)
 {
-	const auto fullscreen = mode == DisplayMode::Fullscreen;
+	const auto fullscreen = mode != DisplayMode::Window;
 
-	auto newStyle = GetWindowLong(hWindow, GWL_STYLE);
-	auto newStyleEx = GetWindowLong(hWindow, GWL_EXSTYLE);
+	auto newStyle = style;
+	auto newStyleEx = styleEx;
 	if (fullscreen)
 	{
 		newStyle &= ~(WS_CAPTION | WS_THICKFRAME);
@@ -178,6 +248,7 @@ void CStdWindow::SetDisplayMode(const DisplayMode mode)
 	{
 		taskBarList->MarkFullscreenWindow(hWindow, fullscreen);
 	}
+	displayMode = mode;
 }
 
 void CStdWindow::SetProgress(const uint32_t progress)
